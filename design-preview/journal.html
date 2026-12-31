@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Field Journal — Sahil Design &amp; Development Limited (SDDL)</title>
+  <meta name="description" content="Architectural engineering notes, concrete curing studies, and construction budgeting insights from Sahil Design &amp; Development Limited (SDDL).">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --gutter: clamp(16px, 2.6vw, 40px);
+      --max-w: 1760px;
+      --bg: #F7F5EF;
+      --ink: #0A1F1B;
+      --muted: #53625C;
+      --border: rgba(10, 31, 27, 0.14);
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; font-family: "Manrope", system-ui, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.6; }
+    h1, h2 { font-family: "Bricolage Grotesque", system-ui, sans-serif; letter-spacing: -0.035em; line-height: 1.05; margin: 0; }
+    a { color: inherit; }
+    .wrap { max-width: var(--max-w); margin-inline: auto; padding-inline: var(--gutter); }
+    header { height: 68px; border-bottom: 1px solid var(--border); display: flex; align-items: center; position: sticky; top: 0; background: rgba(247,245,239,0.92); backdrop-filter: blur(10px); }
+    .nav { display: flex; justify-content: space-between; align-items: center; width: 100%; gap: 20px; }
+    .brand { text-decoration: none; font-family: "Bricolage Grotesque", sans-serif; font-weight: 700; font-size: 20px; letter-spacing: 0.08em; }
+    .nav-links { display: flex; gap: 24px; font-size: 14px; font-weight: 500; }
+    .nav-links a { text-decoration: none; opacity: 0.78; }
+    .nav-links a:hover, .nav-links a[aria-current="page"] { opacity: 1; text-decoration: underline; }
+    main { padding-block: clamp(48px, 6vw, 88px) 96px; }
+    h1 { font-size: clamp(40px, 6vw, 84px); margin-bottom: 14px; }
+    .list { border-top: 1px solid var(--border); margin-top: 40px; }
+    .entry { display: grid; grid-template-columns: 1fr; gap: 14px; padding-block: 32px; border-bottom: 1px solid var(--border); }
+    @media (min-width: 820px) {
+      .entry { grid-template-columns: 200px 1fr 1.1fr; gap: 32px; align-items: start; }
+    }
+    .entry time { font-size: 14px; color: var(--muted); }
+    .entry h2 { font-size: clamp(22px, 2.2vw, 30px); }
+    .entry p { margin: 0; font-size: 15px; color: var(--muted); }
+    footer { border-top: 1px solid var(--border); padding-block: 32px; font-size: 13.5px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="./public-site.html">SDDL</a>
+      <nav class="nav-links" aria-label="Journal navigation">
+        <a href="./public-site.html">Home</a>
+        <a href="./projects.html">All Works</a>
+        <a href="./journal.html" aria-current="page">Journal</a>
+        <a href="./public-site.html#contact">Contact</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <h1>Field Journal</h1>
+    <p style="margin:0;color:var(--muted);max-width:56ch;font-size:16px;">Practical engineering dispatches, material tests, and pre-construction planning notes from Sahil Design &amp; Development Limited sites.</p>
+
+    <div class="list">
+      <article class="entry">
+        <time datetime="2026-12-18">December 18, 2026</time>
+        <h2>Curing fair-faced concrete through Dhaka's monsoon humidity</h2>
+        <p>Shuttering oil selection, mix water ratios, and 14-day membrane curing schedules that leave exposed structural slabs crisp without plaster cover.</p>
+      </article>
+      <article class="entry">
+        <time datetime="2026-11-29">November 29, 2026</time>
+        <h2>Why perforated brick screens still outperform full-glass facades</h2>
+        <p>Measured indoor temperature reductions from handmade terracotta jali walls across west-facing apartments in Dhanmondi and Bashundhara.</p>
+      </article>
+      <article class="entry">
+        <time datetime="2026-11-10">November 10, 2026</time>
+        <h2>Reading SPT soil reports before committing to pile lengths</h2>
+        <p>How early bore-log reconciliation protects residential and industrial budgets from unexpected foundation overruns on Bangladesh clay profiles.</p>
+      </article>
+      <article class="entry">
+        <time datetime="2026-10-04">October 4, 2026</time>
+        <h2>Planning ground coverage and setbacks under current Dhaka building rules</h2>
+        <p>Balancing FAR allowances, ventilation shafts, and car-parking geometry on 5-katha and 10-katha urban residential plots.</p>
+      </article>
+    </div>
+  </main>
+
+  <footer class="wrap" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+    <span>Sahil Design &amp; Development Limited (SDDL)</span>
+    <a href="./public-site.html">← Back to SDDL Homepage</a>
+  </footer>
+</body>
+</html>

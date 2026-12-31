@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem('sddl-color-scheme') ?? 'light dark';
+    } catch {}
+  </script>
+  <title>SDDL — Design Preview Launcher</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./tokens.css">
+  <style>
+    body {
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      padding: 32px 20px;
+    }
+    .launcher {
+      width: 100%;
+      max-width: 980px;
+    }
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 12px;
+    }
+    .launcher-head {
+      border-bottom: 1px solid var(--border-hairline);
+      padding-bottom: 24px;
+      margin-bottom: 32px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+    .launcher-head h1 {
+      font-size: clamp(28px, 4vw, 44px);
+    }
+    .launcher-head p {
+      color: var(--ink-secondary);
+      max-width: 60ch;
+      margin: 10px 0 0;
+      font-size: 15px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 20px;
+    }
+    .preview-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-sm);
+      text-decoration: none;
+      color: inherit;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+    }
+    .preview-card:hover {
+      border-color: var(--accent);
+    }
+    .card-thumb {
+      aspect-ratio: 16 / 9;
+      background: var(--bg-dark-band);
+      position: relative;
+      overflow: hidden;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+    .card-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .erp-wire {
+      padding: 20px;
+      height: 100%;
+      display: grid;
+      grid-template-columns: 78px 1fr;
+      gap: 12px;
+      background: #05120F;
+      color: #F7F5EF;
+      font-family: var(--font-mono);
+      font-size: 10px;
+    }
+    .erp-wire-side {
+      border-right: 1px solid #2A312D;
+      padding-right: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      color: #8E9590;
+    }
+    .erp-wire-side .active {
+      color: #DC6A46;
+      font-weight: 600;
+    }
+    .erp-wire-main {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .erp-wire-kpis {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .erp-wire-box {
+      background: #1C211E;
+      border: 1px solid #2A312D;
+      padding: 8px;
+      border-radius: 2px;
+    }
+    .erp-wire-box span {
+      display: block;
+      font-size: 8px;
+      color: #8D8A81;
+      text-transform: uppercase;
+    }
+    .erp-wire-box strong {
+      display: block;
+      margin-top: 3px;
+      font-size: 11px;
+      color: #F2EFE9;
+    }
+    .erp-wire-table {
+      flex: 1;
+      background: #1C211E;
+      border: 1px solid #2A312D;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .erp-wire-row {
+      display: flex;
+      justify-content: space-between;
+      border-bottom: 1px solid #252C28;
+      padding-bottom: 4px;
+      color: #C7C3B9;
+    }
+    .card-body {
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex: 1;
+    }
+    .card-tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    .card-body h2 {
+      font-size: 22px;
+    }
+    .card-body p {
+      margin: 0;
+      color: var(--ink-secondary);
+      font-size: 14px;
+      flex: 1;
+    }
+    .card-cta {
+      margin-top: 10px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border-hairline);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--accent);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .palette-bar {
+      margin-top: 28px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border-hairline);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px 24px;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+    .swatch {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .swatch i {
+      width: 14px;
+      height: 14px;
+      border: 1px solid var(--border-strong);
+      display: inline-block;
+    }
+  </style>
+</head>
+<body>
+  <main class="launcher">
+    <header class="launcher-head">
+      <div>
+        <h1>Sahil Design &amp; Development Limited</h1>
+        <p>Design preview for SDDL — pairing deep forest emerald (#0A1F1B / #05120F) and warm alabaster (#F7F5EF / #FFFFFF) surfaces across the public website and lightweight construction ERP.</p>
+      </div>
+      <div class="mono" style="font-size:12px;color:var(--ink-muted);">Next.js Full-Stack · PostgreSQL · BDT</div>
+    </header>
+
+    <section class="grid" aria-label="Preview destinations">
+      <a class="preview-card" href="./public-site.html">
+        <div class="card-thumb">
+          <img src="./assets/sddl-hero-building.jpg" alt="SDDL contemporary concrete and terracotta building in Dhaka">
+        </div>
+        <div class="card-body">
+          <h2>Public Website</h2>
+          <p>Narrow-margin architectural layout with big typography reveals, butter-smooth scroll, continuous dark-to-light background color transitions, parallax project cards, elevation comparison, and Bangladesh katha/decimal cost estimator.</p>
+          <span class="card-cta">
+            <span>Open Public Site</span>
+            <span aria-hidden="true">→</span>
+          </span>
+        </div>
+      </a>
+
+      <a class="preview-card" href="./erp-dashboard.html">
+        <div class="card-thumb" aria-hidden="true">
+          <div class="erp-wire">
+            <div class="erp-wire-side">
+              <strong style="color:#F2EFE9;letter-spacing:0.12em;">SDDL</strong>
+              <span class="active">Overview</span>
+              <span>Projects</span>
+              <span>Purchases</span>
+              <span>Sales</span>
+              <span>HR Payroll</span>
+              <span>Setup</span>
+            </div>
+            <div class="erp-wire-main">
+              <div class="erp-wire-kpis">
+                <div class="erp-wire-box"><span>Clients</span><strong>৳ 4,18,50,000</strong></div>
+                <div class="erp-wire-box"><span>Sales</span><strong>৳ 34,20,000</strong></div>
+                <div class="erp-wire-box"><span>Net Cash</span><strong style="color:#4AB884;">৳ 92,14,500</strong></div>
+              </div>
+              <div class="erp-wire-table">
+                <div class="erp-wire-row"><span>PR-0000014 · Dhanmondi 27</span><span>৳ 1,85,00,000</span></div>
+                <div class="erp-wire-row"><span>PR-0000019 · Bashundhara I</span><span>৳ 1,42,00,000</span></div>
+                <div class="erp-wire-row"><span>PR-0000022 · Gazipur Bay 4</span><span>৳ 91,50,000</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="card-body">
+          <h2>Construction ERP Workspace</h2>
+          <p>Lightweight Swiss ledger interface: Company Cashflow Overview, Project P&amp;L + Printable A4 BDT Lakh/Crore Money Receipt, Weighted-Avg Stock + integrated Sales, HR Daily Payroll Ledger, Dark Mode, and Ctrl+K.</p>
+          <span class="card-cta">
+            <span>Open ERP Workspace</span>
+            <span aria-hidden="true">→</span>
+          </span>
+        </div>
+      </a>
+    </section>
+
+    <footer class="palette-bar" aria-label="Brand color tokens">
+      <span class="swatch"><i style="background:#0A1F1B"></i>Deep Forest #0A1F1B</span>
+      <span class="swatch"><i style="background:#05120F"></i>Near-Black Emerald #05120F</span>
+      <span class="swatch"><i style="background:#F7F5EF"></i>Warm Alabaster #F7F5EF</span>
+      <span class="swatch"><i style="background:#FFFFFF"></i>Pure White #FFFFFF</span>
+    </footer>
+  </main>
+</body>
+</html>

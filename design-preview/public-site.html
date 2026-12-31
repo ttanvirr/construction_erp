@@ -1,0 +1,2838 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sahil Design &amp; Development Limited (SDDL) — Architecture &amp; Construction</title>
+  <meta name="description" content="Sahil Design &amp; Development Limited (SDDL) delivers architectural design, structural engineering, interiors, and turnkey construction across Dhaka and Bangladesh.">
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "HomeAndConstructionBusiness",
+      "name": "Sahil Design & Development Limited",
+      "alternateName": "SDDL",
+      "description": "Architecture, structural engineering, interior design, project management, and turnkey construction across Bangladesh.",
+      "areaServed": ["Dhaka", "Gazipur", "Chattogram", "Sylhet", "Bangladesh"],
+      "address": {
+        "@type": "PostalAddress",
+        "streetAddress": "Dhanmondi",
+        "addressLocality": "Dhaka",
+        "addressCountry": "BD"
+      },
+      "telephone": "+880-1711-004820",
+      "email": "hello@sddl.com.bd"
+    }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    /* ========================================================================
+       Sahil Design & Development Limited (SDDL)
+       Clean Architectural Public Site — Narrow Margins, Big Typography,
+       Butter-Smooth Scroll, Continuous Dark <-> Light Color Morphing,
+       Parallax Frames & Cards, Zero AI Clichés, Zero Golden Gradients
+       ======================================================================== */
+    :root {
+      --gutter: clamp(16px, 2.6vw, 40px);
+      --max-w: 1760px;
+
+      /* Live scroll-interpolated theme variables (default: Hero Deep Forest) */
+      --page-bg: rgb(10, 31, 27);
+      --page-ink: rgb(247, 245, 239);
+      --page-muted: rgb(165, 181, 174);
+      --page-surface: rgb(16, 42, 37);
+      --page-border: rgba(247, 245, 239, 0.15);
+      --page-btn-bg: rgb(247, 245, 239);
+      --page-btn-ink: rgb(10, 31, 27);
+
+      --font-display: "Bricolage Grotesque", system-ui, -apple-system, sans-serif;
+      --font-sans: "Manrope", system-ui, -apple-system, sans-serif;
+      --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      background-color: var(--page-bg);
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background-color: var(--page-bg);
+      color: var(--page-ink);
+      line-height: 1.55;
+      overflow-x: clip;
+    }
+
+    img {
+      display: block;
+      max-width: 100%;
+    }
+
+    a {
+      color: inherit;
+    }
+
+    h1, h2, h3, h4 {
+      font-family: var(--font-display);
+      font-weight: 600;
+      letter-spacing: -0.035em;
+      line-height: 0.98;
+      margin: 0;
+      text-wrap: balance;
+    }
+
+    :focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: 3px;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    /* Narrow outer margin container (Olson Kundig / Snøhetta / Foster + Partners scale) */
+    .wrap {
+      width: 100%;
+      max-width: var(--max-w);
+      margin-inline: auto;
+      padding-inline: var(--gutter);
+    }
+
+    /* ==================== MINIMAL STUDIO HEADER ==================== */
+    .site-header {
+      position: fixed;
+      inset-block-start: 0;
+      inset-inline: 0;
+      z-index: 50;
+      height: 68px;
+      display: flex;
+      align-items: center;
+      color: var(--page-ink);
+      border-bottom: 1px solid transparent;
+      transition: background-color 280ms ease, border-color 280ms ease, backdrop-filter 280ms ease;
+    }
+
+    .site-header.frosted {
+      background-color: color-mix(in srgb, var(--page-bg) 82%, transparent);
+      backdrop-filter: blur(12px);
+      border-bottom-color: var(--page-border);
+    }
+
+    .nav-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .brand {
+      text-decoration: none;
+      display: inline-flex;
+      align-items: baseline;
+      gap: 10px;
+    }
+
+    .brand-abbr {
+      font-family: var(--font-display);
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+    }
+
+    .brand-full {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--page-muted);
+      display: none;
+    }
+
+    @media (min-width: 1024px) {
+      .brand-full { display: inline; }
+    }
+
+    .nav-links {
+      display: none;
+      align-items: center;
+      gap: clamp(20px, 2.4vw, 38px);
+    }
+
+    @media (min-width: 820px) {
+      .nav-links { display: flex; }
+    }
+
+    .nav-links a {
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 500;
+      opacity: 0.82;
+      position: relative;
+      padding-block: 4px;
+      transition: opacity 180ms ease;
+    }
+
+    .nav-links a::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 1px;
+      background: currentColor;
+      transform: scaleX(0);
+      transform-origin: right;
+      transition: transform 280ms var(--ease-expo);
+    }
+
+    .nav-links a:hover {
+      opacity: 1;
+    }
+
+    .nav-links a:hover::after {
+      transform: scaleX(1);
+      transform-origin: left;
+    }
+
+    .nav-right {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .nav-erp {
+      position: relative;
+      overflow: hidden;
+      display: inline-flex;
+      align-items: center;
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 16px;
+      border: 1px solid var(--page-border);
+      border-radius: 2px;
+      isolation: isolate;
+      transition: color 360ms var(--ease-expo), border-color 360ms var(--ease-expo);
+    }
+
+    .nav-erp::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: var(--page-btn-bg);
+      transform: scaleY(0);
+      transform-origin: top;
+      transition: transform 420ms var(--ease-expo);
+      z-index: -1;
+    }
+
+    .nav-erp:hover {
+      color: var(--page-btn-ink);
+      border-color: var(--page-btn-bg);
+    }
+
+    .nav-erp:hover::before {
+      transform: scaleY(1);
+      transform-origin: bottom;
+    }
+
+    /* ==================== MASKED BIG-TEXT REVEAL PRIMITIVE ==================== */
+    .line-mask {
+      display: block;
+      overflow: clip;
+      padding-bottom: 0.06em;
+    }
+
+    .line-inner {
+      display: block;
+      transform: translate3d(0, 108%, 0);
+      opacity: 0;
+      transition: transform 950ms var(--ease-expo), opacity 700ms ease;
+      transition-delay: var(--d, 0ms);
+      will-change: transform;
+    }
+
+    .is-revealed .line-inner,
+    .hero-ready .line-inner {
+      transform: translate3d(0, 0%, 0);
+      opacity: 1;
+    }
+
+    .fade-up {
+      opacity: 0;
+      transform: translate3d(0, 28px, 0);
+      transition: transform 850ms var(--ease-expo), opacity 700ms ease;
+      transition-delay: var(--d, 0ms);
+    }
+
+    .is-revealed .fade-up,
+    .fade-up.is-revealed {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .line-inner, .fade-up {
+        transform: none !important;
+        opacity: 1 !important;
+        transition: none !important;
+      }
+    }
+
+    /* ==================== ARCHITECTURAL BUTTONS (CURTAIN WIPE + ROLLING TEXT + ARROW GLIDE) ==================== */
+    .btn {
+      position: relative;
+      overflow: hidden;
+      isolation: isolate;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 15px 28px;
+      font-family: var(--font-sans);
+      font-size: 14px;
+      font-weight: 600;
+      text-decoration: none;
+      border-radius: 2px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      min-height: 48px;
+      transition: color 380ms var(--ease-expo), border-color 380ms var(--ease-expo);
+    }
+
+    .btn::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      transform: scaleY(0);
+      transform-origin: top;
+      transition: transform 460ms var(--ease-expo);
+      z-index: -1;
+    }
+
+    .btn:hover::before,
+    .btn:focus-visible::before {
+      transform: scaleY(1);
+      transform-origin: bottom;
+    }
+
+    .btn-label {
+      position: relative;
+      display: inline-block;
+      overflow: hidden;
+      line-height: 1.2;
+      height: 1.2em;
+    }
+
+    .btn-label span {
+      display: block;
+      transition: transform 440ms var(--ease-expo);
+    }
+
+    .btn-label::after {
+      content: attr(data-text);
+      position: absolute;
+      inset-inline-start: 0;
+      top: 100%;
+      width: 100%;
+      transition: transform 440ms var(--ease-expo);
+    }
+
+    .btn:hover .btn-label span,
+    .btn:focus-visible .btn-label span,
+    .btn:hover .btn-label::after,
+    .btn:focus-visible .btn-label::after {
+      transform: translateY(-100%);
+    }
+
+    .btn-arrow {
+      display: inline-flex;
+      transition: transform 420ms var(--ease-expo);
+    }
+
+    .btn:hover .btn-arrow,
+    .btn:focus-visible .btn-arrow {
+      transform: translateX(5px);
+    }
+
+    .btn-solid {
+      background: var(--page-btn-bg);
+      color: var(--page-btn-ink);
+      border-color: var(--page-btn-bg);
+    }
+
+    .btn-solid::before {
+      background: color-mix(in srgb, var(--page-btn-ink) 88%, var(--page-btn-bg));
+    }
+
+    .btn-solid:hover,
+    .btn-solid:focus-visible {
+      color: var(--page-btn-bg);
+      border-color: var(--page-btn-bg);
+    }
+
+    .btn-line {
+      background: transparent;
+      color: var(--page-ink);
+      border-color: var(--page-border);
+    }
+
+    .btn-line::before {
+      background: var(--page-btn-bg);
+    }
+
+    .btn-line:hover,
+    .btn-line:focus-visible {
+      color: var(--page-btn-ink);
+      border-color: var(--page-btn-bg);
+    }
+
+    .section-footer-action {
+      margin-top: clamp(36px, 4.5vw, 60px);
+      display: flex;
+      justify-content: flex-start;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .btn::before, .nav-erp::before {
+        transition: opacity 150ms ease;
+        transform: scaleY(1);
+        opacity: 0;
+      }
+      .btn:hover::before, .nav-erp:hover::before {
+        opacity: 1;
+      }
+      .btn-label span, .btn-label::after, .btn-arrow {
+        transition: none !important;
+        transform: none !important;
+      }
+      .btn-label::after { display: none; }
+    }
+
+    /* ==================== SECTION 1: FULL-BLEED PARALLAX HERO ==================== */
+    .hero {
+      position: relative;
+      min-height: 100svh;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      overflow: clip;
+      padding-top: 120px;
+      padding-bottom: clamp(32px, 5vh, 64px);
+    }
+
+    .hero-media {
+      position: absolute;
+      inset: -10% -2%;
+      z-index: 0;
+      pointer-events: none;
+      will-change: transform;
+    }
+
+    .hero-media img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 45%;
+      filter: brightness(0.74) contrast(1.04);
+      transform-origin: center center;
+      animation: slow-architect-zoom 26s ease-in-out infinite alternate;
+    }
+
+    @keyframes slow-architect-zoom {
+      0% { transform: scale(1.02); }
+      100% { transform: scale(1.09); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .hero-media img { animation: none; }
+    }
+
+    /* Smooth bottom-to-top emerald atmosphere blending seamlessly into next dark section */
+    .hero-veil {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      background:
+        linear-gradient(180deg, rgba(10, 31, 27, 0.56) 0%, rgba(10, 31, 27, 0.14) 36%, rgba(5, 18, 15, 0.78) 78%, rgba(5, 18, 15, 0.96) 100%);
+      pointer-events: none;
+    }
+
+    .hero-inner {
+      position: relative;
+      z-index: 2;
+      color: #F7F5EF;
+    }
+
+    .hero-title {
+      font-size: clamp(46px, 8.2vw, 128px);
+      font-weight: 600;
+      letter-spacing: -0.04em;
+      line-height: 0.94;
+      max-width: 14ch;
+      color: #F7F5EF;
+    }
+
+    .hero-bottom {
+      margin-top: clamp(28px, 4.5vh, 52px);
+      padding-top: 24px;
+      border-top: 1px solid rgba(247, 245, 239, 0.18);
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 24px;
+      align-items: end;
+    }
+
+    @media (min-width: 900px) {
+      .hero-bottom {
+        grid-template-columns: minmax(0, 560px) auto;
+        justify-content: space-between;
+      }
+    }
+
+    .hero-lead {
+      margin: 0;
+      font-size: clamp(16px, 1.35vw, 19px);
+      color: rgba(247, 245, 239, 0.84);
+      line-height: 1.55;
+      max-width: 48ch;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .hero-btn-solid {
+      background: #F7F5EF;
+      color: #0A1F1B;
+      border-color: #F7F5EF;
+    }
+
+    .hero-btn-solid::before {
+      background: #0A1F1B;
+    }
+
+    .hero-btn-solid:hover,
+    .hero-btn-solid:focus-visible {
+      color: #F7F5EF;
+      border-color: #F7F5EF;
+    }
+
+    .hero-btn-link {
+      color: #F7F5EF;
+      border-color: rgba(247, 245, 239, 0.36);
+    }
+
+    .hero-btn-link::before {
+      background: #F7F5EF;
+    }
+
+    .hero-btn-link:hover,
+    .hero-btn-link:focus-visible {
+      color: #0A1F1B;
+      border-color: #F7F5EF;
+    }
+
+    /* ==================== SHARED SECTION SPACING ==================== */
+    .band {
+      padding-block: clamp(80px, 11vw, 152px);
+      position: relative;
+    }
+
+    .section-head {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 20px;
+      align-items: end;
+      margin-bottom: clamp(40px, 5vw, 72px);
+    }
+
+    @media (min-width: 920px) {
+      .section-head {
+        grid-template-columns: 1.35fr 0.65fr;
+      }
+    }
+
+    .display-xl {
+      font-size: clamp(38px, 6.2vw, 92px);
+      letter-spacing: -0.038em;
+      line-height: 0.98;
+    }
+
+    .display-lg {
+      font-size: clamp(32px, 4.6vw, 68px);
+      letter-spacing: -0.035em;
+      line-height: 1.02;
+    }
+
+    .section-intro {
+      margin: 0;
+      font-size: clamp(15px, 1.15vw, 17.5px);
+      color: var(--page-muted);
+      max-width: 42ch;
+      justify-self: start;
+    }
+
+    @media (min-width: 920px) {
+      .section-intro { justify-self: end; }
+    }
+
+    /* ==================== SECTION 2: KINETIC BIG TYPE & ELEVATION COMPARE ==================== */
+    .kinetic-stage {
+      padding-bottom: clamp(48px, 6vw, 84px);
+      overflow: clip;
+    }
+
+    .kinetic-row {
+      font-family: var(--font-display);
+      font-size: clamp(52px, 9.6vw, 148px);
+      font-weight: 600;
+      letter-spacing: -0.045em;
+      line-height: 0.92;
+      white-space: nowrap;
+      will-change: transform;
+      user-select: none;
+    }
+
+    .kinetic-row.muted {
+      color: transparent;
+      -webkit-text-stroke: 1px color-mix(in srgb, var(--page-ink) 42%, transparent);
+    }
+
+    .compare-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: clamp(24px, 3vw, 48px);
+      align-items: end;
+    }
+
+    @media (min-width: 1080px) {
+      .compare-grid {
+        grid-template-columns: 1.65fr 0.55fr;
+      }
+    }
+
+    .compare-frame {
+      position: relative;
+      aspect-ratio: 16 / 9;
+      overflow: hidden;
+      background: #0A1F1B;
+      border: 1px solid var(--page-border);
+      user-select: none;
+      touch-action: pan-y;
+    }
+
+    .compare-frame img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      pointer-events: none;
+    }
+
+    .compare-after {
+      position: absolute;
+      inset: 0;
+      clip-path: inset(0 0 0 var(--split, 50%));
+    }
+
+    .compare-line {
+      position: absolute;
+      inset-block: 0;
+      left: var(--split, 50%);
+      width: 1.5px;
+      background: #F7F5EF;
+      transform: translateX(-0.75px);
+      pointer-events: none;
+      z-index: 4;
+    }
+
+    .compare-knob {
+      position: absolute;
+      top: 50%;
+      left: var(--split, 50%);
+      transform: translate(-50%, -50%);
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: #05120F;
+      border: 1.5px solid #F7F5EF;
+      color: #F7F5EF;
+      display: grid;
+      place-items: center;
+      font-size: 14px;
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    .compare-input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      opacity: 0;
+      cursor: ew-resize;
+      z-index: 6;
+    }
+
+    .compare-caption {
+      position: absolute;
+      bottom: 16px;
+      font-size: 12.5px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      color: #F7F5EF;
+      background: rgba(5, 18, 15, 0.72);
+      padding: 6px 12px;
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    .compare-caption.left { left: 16px; }
+    .compare-caption.right { right: 16px; }
+
+    .compare-aside {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .compare-aside h3 {
+      font-size: clamp(24px, 2.4vw, 34px);
+    }
+
+    .compare-aside p {
+      margin: 0;
+      color: var(--page-muted);
+      font-size: 15.5px;
+    }
+
+    .fact-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      border-top: 1px solid var(--page-border);
+    }
+
+    .fact-list li {
+      display: flex;
+      justify-content: space-between;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--page-border);
+      font-size: 14px;
+    }
+
+    .fact-list span { color: var(--page-muted); }
+    .fact-list strong { font-weight: 600; color: var(--page-ink); }
+
+    .split-tabs {
+      display: flex;
+      gap: 16px;
+    }
+
+    .split-tab {
+      background: transparent;
+      border: none;
+      border-bottom: 1.5px solid transparent;
+      color: var(--page-muted);
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      font-weight: 600;
+      padding: 6px 0;
+      cursor: pointer;
+    }
+
+    .split-tab[aria-pressed="true"], .split-tab:hover {
+      color: var(--page-ink);
+      border-bottom-color: var(--page-ink);
+    }
+
+    /* ==================== SECTION 3: SELECTED WORKS (ASYMMETRIC PARALLAX CARDS) ==================== */
+    .filter-strip {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+      padding-bottom: 20px;
+      margin-bottom: clamp(32px, 4vw, 56px);
+      border-bottom: 1px solid var(--page-border);
+    }
+
+    .filter-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 24px;
+    }
+
+    .filter-tab {
+      background: transparent;
+      border: none;
+      border-bottom: 1.5px solid transparent;
+      padding: 6px 0;
+      font-family: var(--font-sans);
+      font-size: 15px;
+      font-weight: 500;
+      color: var(--page-muted);
+      cursor: pointer;
+      transition: color 180ms ease, border-color 180ms ease;
+    }
+
+    .filter-tab:hover, .filter-tab[aria-pressed="true"] {
+      color: var(--page-ink);
+      border-bottom-color: var(--page-ink);
+      font-weight: 600;
+    }
+
+    .works-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: clamp(36px, 4.5vw, 72px) clamp(20px, 2.6vw, 40px);
+    }
+
+    @media (min-width: 860px) {
+      .works-grid {
+        grid-template-columns: repeat(12, 1fr);
+        align-items: start;
+      }
+      .work-item.wide { grid-column: span 7; }
+      .work-item.narrow { grid-column: span 5; margin-top: 72px; }
+      .work-item.narrow-left { grid-column: span 5; }
+      .work-item.wide-right { grid-column: span 7; margin-top: 56px; }
+    }
+
+    .work-card {
+      cursor: pointer;
+      will-change: transform;
+    }
+
+    .work-media {
+      position: relative;
+      aspect-ratio: 4 / 3;
+      overflow: hidden;
+      background: var(--page-surface);
+    }
+
+    .work-item.wide .work-media,
+    .work-item.wide-right .work-media {
+      aspect-ratio: 16 / 10;
+    }
+
+    .work-media img {
+      width: 100%;
+      height: 118%;
+      margin-top: -9%;
+      object-fit: cover;
+      will-change: transform;
+      transition: filter 400ms ease;
+    }
+
+    .work-card:hover .work-media img {
+      filter: contrast(1.04);
+    }
+
+    .work-caption {
+      padding-top: 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 16px;
+      border-bottom: 1px solid var(--page-border);
+      padding-bottom: 16px;
+    }
+
+    .work-caption h3 {
+      font-size: clamp(22px, 2.2vw, 32px);
+      font-weight: 600;
+      transition: transform 320ms var(--ease-expo);
+    }
+
+    .work-card:hover .work-caption h3 {
+      transform: translateX(6px);
+    }
+
+    .work-meta {
+      font-size: 14px;
+      color: var(--page-muted);
+      margin-top: 6px;
+    }
+
+    .work-year {
+      font-size: 14px;
+      color: var(--page-muted);
+      white-space: nowrap;
+    }
+
+    /* ==================== SECTION 4: FIVE DISCIPLINES (SNØHETTA STICKY INDEX) ==================== */
+    .disciplines-layout {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: clamp(36px, 5vw, 80px);
+      align-items: start;
+    }
+
+    @media (min-width: 960px) {
+      .disciplines-layout {
+        grid-template-columns: 0.85fr 1.15fr;
+      }
+      .disciplines-sticky {
+        position: sticky;
+        top: 112px;
+      }
+    }
+
+    .service-rows {
+      border-top: 1px solid var(--page-border);
+    }
+
+    .service-row {
+      border-bottom: 1px solid var(--page-border);
+      padding-block: clamp(24px, 3vw, 38px);
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+      transition: padding-inline 320ms var(--ease-expo);
+    }
+
+    @media (min-width: 680px) {
+      .service-row {
+        grid-template-columns: 1fr 1.05fr;
+        gap: 28px;
+        align-items: start;
+      }
+    }
+
+    .service-row h3 {
+      font-size: clamp(24px, 2.4vw, 34px);
+    }
+
+    .service-row p {
+      margin: 0 0 14px;
+      color: var(--page-muted);
+      font-size: 15px;
+    }
+
+    .service-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+      font-size: 13.5px;
+      color: var(--page-ink);
+      opacity: 0.85;
+    }
+
+    /* ==================== SECTION 5: BANGLADESH COST ESTIMATOR (KATHA / DECIMAL / SFT) ==================== */
+    .estimator-layout {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: clamp(32px, 4.5vw, 72px);
+      align-items: start;
+    }
+
+    @media (min-width: 1000px) {
+      .estimator-layout {
+        grid-template-columns: 1.08fr 0.92fr;
+      }
+    }
+
+    .est-controls {
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    .est-row-2 {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 20px;
+    }
+
+    @media (min-width: 600px) {
+      .est-row-2 { grid-template-columns: 1.15fr 0.85fr; }
+    }
+
+    .est-label-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 10px;
+    }
+
+    .est-label-row label {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--page-ink);
+    }
+
+    .est-val {
+      font-family: var(--font-display);
+      font-size: 18px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--page-ink);
+    }
+
+    .unit-switch {
+      display: inline-flex;
+      border: 1px solid var(--page-border);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .unit-btn {
+      background: transparent;
+      border: none;
+      color: var(--page-muted);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 14px;
+      cursor: pointer;
+    }
+
+    .unit-btn[aria-pressed="true"] {
+      background: var(--page-btn-bg);
+      color: var(--page-btn-ink);
+    }
+
+    .est-number {
+      width: 100%;
+      background: transparent;
+      border: none;
+      border-bottom: 1.5px solid var(--page-border);
+      color: var(--page-ink);
+      font-family: var(--font-display);
+      font-size: 32px;
+      font-weight: 600;
+      padding: 6px 0;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .est-number:focus {
+      outline: none;
+      border-bottom-color: var(--page-ink);
+    }
+
+    .est-hint {
+      font-size: 12.5px;
+      color: var(--page-muted);
+      margin-top: 6px;
+    }
+
+    input[type="range"].clean-range {
+      width: 100%;
+      accent-color: var(--page-ink);
+      cursor: pointer;
+    }
+
+    .choice-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+      gap: 10px;
+    }
+
+    .choice-card {
+      border: 1px solid var(--page-border);
+      padding: 14px 16px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: border-color 180ms ease, background-color 180ms ease;
+    }
+
+    .choice-card input {
+      position: absolute;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .choice-card:has(input:checked) {
+      background: var(--page-btn-bg);
+      color: var(--page-btn-ink);
+      border-color: var(--page-btn-bg);
+    }
+
+    .choice-card strong { font-size: 14.5px; }
+    .choice-card span { font-size: 12.5px; opacity: 0.78; }
+
+    .est-summary {
+      border-top: 1px solid var(--page-border);
+      padding-top: 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    @media (min-width: 1000px) {
+      .est-summary {
+        border-top: none;
+        border-left: 1px solid var(--page-border);
+        padding-top: 0;
+        padding-left: clamp(28px, 3.5vw, 56px);
+      }
+    }
+
+    .est-range-figure {
+      font-family: var(--font-display);
+      font-size: clamp(34px, 4.2vw, 60px);
+      font-weight: 600;
+      letter-spacing: -0.035em;
+      line-height: 1.04;
+      font-variant-numeric: tabular-nums;
+      margin-top: 8px;
+    }
+
+    .est-stats {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 18px;
+      padding-block: 20px;
+      border-top: 1px solid var(--page-border);
+      border-bottom: 1px solid var(--page-border);
+    }
+
+    .est-stat span {
+      display: block;
+      font-size: 13px;
+      color: var(--page-muted);
+    }
+
+    .est-stat strong {
+      display: block;
+      font-family: var(--font-display);
+      font-size: 20px;
+      font-variant-numeric: tabular-nums;
+      margin-top: 4px;
+    }
+
+    .est-disclaimer {
+      margin: 0;
+      font-size: 13px;
+      color: var(--page-muted);
+      line-height: 1.6;
+    }
+
+    /* ==================== SECTION 6: FIELD JOURNAL ==================== */
+    .journal-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: clamp(24px, 3vw, 44px);
+    }
+
+    @media (min-width: 820px) {
+      .journal-grid { grid-template-columns: repeat(3, 1fr); }
+    }
+
+    .journal-card {
+      border-top: 1px solid var(--page-border);
+      padding-top: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      will-change: transform;
+    }
+
+    .journal-card time {
+      font-size: 13px;
+      color: var(--page-muted);
+    }
+
+    .journal-card h3 {
+      font-size: clamp(21px, 1.9vw, 27px);
+      line-height: 1.15;
+    }
+
+    .journal-card p {
+      margin: 0;
+      font-size: 14.5px;
+      color: var(--page-muted);
+    }
+
+    /* ==================== SECTION 7: INQUIRY & MINIMAL FOOTER ==================== */
+    .contact-layout {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: clamp(36px, 5vw, 84px);
+      align-items: start;
+    }
+
+    @media (min-width: 960px) {
+      .contact-layout { grid-template-columns: 0.95fr 1.05fr; }
+    }
+
+    .clean-form {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 24px;
+    }
+
+    @media (min-width: 600px) {
+      .clean-form { grid-template-columns: 1fr 1fr; }
+      .span-2 { grid-column: span 2; }
+    }
+
+    .field label {
+      display: block;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--page-muted);
+      margin-bottom: 6px;
+    }
+
+    .field input, .field textarea {
+      width: 100%;
+      background: transparent;
+      border: none;
+      border-bottom: 1px solid var(--page-border);
+      color: var(--page-ink);
+      font-family: var(--font-sans);
+      font-size: 16px;
+      padding: 10px 0;
+      border-radius: 0;
+    }
+
+    .field input:focus, .field textarea:focus {
+      outline: none;
+      border-bottom-color: var(--page-ink);
+    }
+
+    /* ==================== MODERN ARCHITECTURAL SEO FOOTER ==================== */
+    .site-footer {
+      margin-top: clamp(64px, 8vw, 112px);
+      padding-top: clamp(44px, 5.5vw, 72px);
+      padding-bottom: 24px;
+      border-top: 1px solid var(--page-border);
+      color: var(--page-muted);
+    }
+
+    .footer-columns {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 36px 28px;
+      padding-bottom: clamp(32px, 4.5vw, 56px);
+    }
+
+    @media (min-width: 720px) {
+      .footer-columns {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    @media (min-width: 1080px) {
+      .footer-columns {
+        grid-template-columns: 1.35fr 1fr 1fr 1fr 1fr;
+        gap: 32px clamp(20px, 2.5vw, 44px);
+      }
+    }
+
+    .footer-brand-blurb {
+      max-width: 34ch;
+      font-size: 14.5px;
+      line-height: 1.65;
+      margin: 0;
+      color: var(--page-muted);
+    }
+
+    .footer-col-title {
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      color: var(--page-ink);
+      margin: 0 0 16px;
+    }
+
+    .footer-nav {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .footer-nav a {
+      text-decoration: none;
+      font-size: 14px;
+      color: var(--page-muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: color 180ms ease, transform 240ms var(--ease-expo);
+    }
+
+    .footer-nav a:hover {
+      color: var(--page-ink);
+      transform: translateX(3px);
+    }
+
+    .social-icon {
+      width: 15px;
+      height: 15px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.6;
+      flex-shrink: 0;
+    }
+
+    /* True 100% responsive full-width understated architectural wordmark */
+    .footer-wordmark-wrap {
+      border-top: 1px solid var(--page-border);
+      padding-top: clamp(22px, 3vw, 40px);
+      padding-bottom: clamp(16px, 2.2vw, 28px);
+      width: 100%;
+    }
+
+    .footer-wordmark-svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      overflow: visible;
+      user-select: none;
+    }
+
+    .footer-wordmark-svg text {
+      font-family: var(--font-display);
+      font-weight: 600;
+      font-size: 100px;
+      letter-spacing: -0.04em;
+      fill: rgba(247, 245, 239, 0.11);
+      transition: fill 480ms ease;
+    }
+
+    .footer-wordmark-svg:hover text {
+      fill: rgba(247, 245, 239, 0.18);
+    }
+
+    .footer-legal {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px 24px;
+      padding-top: 18px;
+      padding-right: 120px;
+      border-top: 1px solid var(--page-border);
+      font-size: 13px;
+      color: var(--page-muted);
+    }
+
+    @media (max-width: 720px) {
+      .footer-legal { padding-right: 0; padding-bottom: 64px; }
+    }
+
+    .footer-legal-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+    }
+
+    .footer-legal-links a {
+      text-decoration: none;
+    }
+
+    .footer-legal-links a:hover {
+      color: var(--page-ink);
+      text-decoration: underline;
+    }
+
+    /* ==================== MODERN FLOATING CHAT LAUNCHER & POPOVER PANEL ==================== */
+    .chat-fab {
+      position: fixed;
+      right: var(--gutter);
+      bottom: 20px;
+      z-index: 45;
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      height: 48px;
+      padding: 0 20px 0 16px;
+      background: #0A1F1B;
+      color: #F7F5EF;
+      border: 1px solid rgba(247, 245, 239, 0.28);
+      border-radius: 999px;
+      font-family: var(--font-sans);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 10px 30px rgba(5, 18, 15, 0.34);
+      transition: background-color 220ms ease, transform 260ms var(--ease-expo), box-shadow 260ms ease;
+    }
+
+    .chat-fab:hover {
+      background: #143831;
+      transform: translateY(-2px);
+      box-shadow: 0 14px 36px rgba(5, 18, 15, 0.42);
+    }
+
+    .chat-fab-icon {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .chat-fab-icon svg {
+      width: 20px;
+      height: 20px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .chat-fab-dot {
+      position: absolute;
+      top: -1px;
+      right: -2px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #52C493;
+      border: 1.5px solid #0A1F1B;
+    }
+
+    /* Non-modal top-layer chat dialog (Modern Web Guidance Rule 2: <dialog popover>) */
+    dialog#chatPanel {
+      position: fixed;
+      inset: auto var(--gutter) 78px auto;
+      margin: 0;
+      width: min(calc(100vw - 32px), 370px);
+      max-height: min(76dvh, 520px);
+      background: #0A1F1B;
+      color: #F7F5EF;
+      border: 1px solid rgba(247, 245, 239, 0.2);
+      border-radius: 4px;
+      box-shadow: 0 24px 64px rgba(5, 18, 15, 0.45);
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    dialog#chatPanel:popover-open {
+      display: flex;
+    }
+
+    .chat-head {
+      padding: 15px 18px;
+      border-bottom: 1px solid rgba(247, 245, 239, 0.14);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #05120F;
+    }
+
+    .chat-head strong {
+      display: block;
+      font-family: var(--font-display);
+      font-size: 15px;
+    }
+
+    .chat-head span {
+      font-size: 12px;
+      color: #96A8A0;
+    }
+
+    .chat-close {
+      background: transparent;
+      border: 1px solid rgba(247, 245, 239, 0.2);
+      color: #F7F5EF;
+      width: 30px;
+      height: 30px;
+      border-radius: 2px;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+
+    .chat-close:hover {
+      background: rgba(247, 245, 239, 0.12);
+    }
+
+    .chat-messages {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+      flex: 1;
+      min-height: 190px;
+    }
+
+    .chat-bubble {
+      padding: 10px 13px;
+      font-size: 13.5px;
+      line-height: 1.5;
+      border-radius: 2px;
+      max-width: 88%;
+    }
+
+    .chat-bubble.bot {
+      background: rgba(247, 245, 239, 0.08);
+      color: #F7F5EF;
+      align-self: flex-start;
+    }
+
+    .chat-bubble.user {
+      background: #F7F5EF;
+      color: #0A1F1B;
+      align-self: flex-end;
+      font-weight: 500;
+    }
+
+    .chat-prompts {
+      padding: 0 16px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .chat-chip {
+      background: transparent;
+      border: 1px solid rgba(247, 245, 239, 0.22);
+      color: #D5DFDA;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 2px;
+      cursor: pointer;
+    }
+
+    .chat-chip:hover {
+      background: rgba(247, 245, 239, 0.12);
+      color: #FFFFFF;
+    }
+
+    .chat-form {
+      display: flex;
+      gap: 8px;
+      padding: 12px 14px;
+      border-top: 1px solid rgba(247, 245, 239, 0.14);
+      background: #05120F;
+    }
+
+    .chat-form input {
+      flex: 1;
+      background: transparent;
+      border: 1px solid rgba(247, 245, 239, 0.2);
+      color: #F7F5EF;
+      padding: 8px 10px;
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      border-radius: 2px;
+    }
+
+    .chat-form input:focus {
+      outline: none;
+      border-color: #F7F5EF;
+    }
+
+    .chat-form button {
+      background: #F7F5EF;
+      color: #05120F;
+      border: none;
+      padding: 8px 14px;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      border-radius: 2px;
+      cursor: pointer;
+    }
+
+    .chat-channels {
+      padding: 9px 16px;
+      border-top: 1px solid rgba(247, 245, 239, 0.1);
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #96A8A0;
+      background: #05120F;
+    }
+
+    .chat-channels a {
+      color: #F7F5EF;
+      text-decoration: none;
+    }
+
+    .chat-channels a:hover {
+      text-decoration: underline;
+    }
+
+    /* ==================== NATIVE PROJECT DOSSIER DIALOG ==================== */
+    dialog {
+      padding: 0;
+      border: 1px solid rgba(247, 245, 239, 0.16);
+      border-radius: 2px;
+      background: #0A1F1B;
+      color: #F7F5EF;
+      max-width: min(94vw, 940px);
+      max-height: 90dvh;
+      box-shadow: 0 32px 80px rgba(5, 18, 15, 0.55);
+    }
+
+    dialog[open] {
+      display: flex;
+      flex-direction: column;
+    }
+
+    dialog:modal {
+      overscroll-behavior: contain;
+    }
+
+    dialog::backdrop {
+      background: rgba(5, 18, 15, 0.76);
+      overflow: hidden;
+      overscroll-behavior: contain;
+    }
+
+    .dossier-top {
+      padding: 18px 24px;
+      border-bottom: 1px solid rgba(247, 245, 239, 0.14);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .dossier-top h1 {
+      font-size: clamp(20px, 2.2vw, 28px);
+    }
+
+    .dossier-content {
+      padding: 24px;
+      overflow-y: auto;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 28px;
+    }
+
+    @media (min-width: 760px) {
+      .dossier-content { grid-template-columns: 1.2fr 0.8fr; }
+    }
+
+    .dossier-content img {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      object-fit: cover;
+    }
+  </style>
+</head>
+<body>
+  <!-- MINIMAL STUDIO NAVIGATION -->
+  <header class="site-header" id="siteHeader">
+    <div class="wrap nav-bar">
+      <a class="brand" href="#top" aria-label="Sahil Design and Development Limited Home">
+        <span class="brand-abbr">SDDL</span>
+        <span class="brand-full">Sahil Design &amp; Development Limited</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="#works">Works</a>
+        <a href="#disciplines">Services</a>
+        <a href="#estimator">Estimate</a>
+        <a href="#journal">Journal</a>
+        <a href="#contact">Contact</a>
+      </nav>
+
+      <div class="nav-right">
+        <a class="nav-erp" href="./erp-dashboard.html">ERP Login</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- ==================== 1. FULL-BLEED PARALLAX HERO (#0A1F1B) ==================== -->
+    <section
+      class="hero"
+      data-bg="10,31,27"
+      data-ink="247,245,239"
+      data-muted="165,181,174"
+      data-surface="16,42,37"
+      data-border="247,245,239,0.16"
+      data-btn-bg="247,245,239"
+      data-btn-ink="10,31,27"
+    >
+      <div class="hero-media" id="heroMedia">
+        <img
+          src="./assets/sddl-hero-building.jpg"
+          alt="Eight-story concrete and handmade terracotta brick building in Dhaka designed and built by Sahil Design and Development Limited"
+          fetchpriority="high"
+        >
+      </div>
+      <div class="hero-veil" aria-hidden="true"></div>
+
+      <div class="wrap hero-inner" id="heroCopy">
+        <h1 class="hero-title">
+          <span class="line-mask"><span class="line-inner" style="--d:60ms">Sahil Design</span></span>
+          <span class="line-mask"><span class="line-inner" style="--d:170ms">&amp; Development</span></span>
+        </h1>
+
+        <div class="hero-bottom">
+          <p class="hero-lead fade-up" style="--d:320ms">
+            Architecture, structural engineering, and turnkey construction across Bangladesh — built with calm proportion, honest materials, and complete site-level accountability.
+          </p>
+          <div class="hero-actions fade-up" style="--d:420ms">
+            <a class="btn hero-btn-solid" href="#estimator">
+              <span class="btn-label" data-text="Estimate Your Build"><span>Estimate Your Build</span></span>
+              <span class="btn-arrow" aria-hidden="true">→</span>
+            </a>
+            <a class="btn btn-line hero-btn-link" href="#works">
+              <span class="btn-label" data-text="View Selected Works"><span>View Selected Works</span></span>
+              <span class="btn-arrow" aria-hidden="true">→</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 2. KINETIC BIG TYPE + DRAWING TO STRUCTURE (#05120F) ==================== -->
+    <section
+      class="band"
+      id="craft"
+      data-bg="5,18,15"
+      data-ink="247,245,239"
+      data-muted="150,168,160"
+      data-surface="10,31,27"
+      data-border="247,245,239,0.14"
+      data-btn-bg="247,245,239"
+      data-btn-ink="5,18,15"
+    >
+      <div class="kinetic-stage" aria-hidden="true">
+        <div class="wrap">
+          <div class="kinetic-row" data-kinetic="1">Design. Engineer.</div>
+          <div class="kinetic-row muted" data-kinetic="-1">Construct. Hand Over.</div>
+        </div>
+      </div>
+
+      <div class="wrap">
+        <div class="section-head reveal-group">
+          <h2 class="display-lg">
+            <span class="line-mask"><span class="line-inner">From first drawing</span></span>
+            <span class="line-mask"><span class="line-inner" style="--d:110ms">to finished structure.</span></span>
+          </h2>
+          <p class="section-intro fade-up" style="--d:180ms">
+            One integrated studio and engineering team carries every line from orthographic elevation through piling, concrete casting, and final handover.
+          </p>
+        </div>
+
+        <div class="compare-grid reveal-group">
+          <div class="compare-frame fade-up" id="compareFrame" style="--split: 50%;">
+            <img src="./assets/sddl-hero-blueprint.jpg" alt="Orthographic architectural elevation drawing of Dhanmondi 27 building">
+            <div class="compare-after">
+              <img src="./assets/sddl-hero-building.jpg" alt="Completed Dhanmondi 27 concrete and terracotta building">
+            </div>
+            <span class="compare-caption left">Elevation</span>
+            <span class="compare-caption right">Completed</span>
+            <div class="compare-line" aria-hidden="true"></div>
+            <div class="compare-knob" aria-hidden="true">↔</div>
+            <input
+              class="compare-input"
+              id="compareRange"
+              type="range"
+              min="0"
+              max="100"
+              value="50"
+              aria-label="Compare architectural elevation drawing with completed building"
+            >
+          </div>
+
+          <div class="compare-aside fade-up" style="--d:140ms">
+            <div>
+              <h3>Dhanmondi 27 Block</h3>
+              <p style="margin-top:12px;">
+                Eight stories of board-formed M30 concrete and perforated brick screens designed for Dhaka's monsoon light and cross-ventilation.
+              </p>
+            </div>
+
+            <ul class="fact-list">
+              <li><span>Location</span><strong>Dhanmondi, Dhaka</strong></li>
+              <li><span>Built Area</span><strong>48,600 sft</strong></li>
+              <li><span>Duration</span><strong>24 Months</strong></li>
+              <li><span>Delivery</span><strong>Design &amp; Turnkey Build</strong></li>
+            </ul>
+
+            <div class="split-tabs" role="group" aria-label="Comparison view presets">
+              <button class="split-tab" type="button" data-split="14" aria-pressed="false">Drawing</button>
+              <button class="split-tab" type="button" data-split="50" aria-pressed="true">Split</button>
+              <button class="split-tab" type="button" data-split="86" aria-pressed="false">Built</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. SELECTED WORKS — SMOOTH SHIFT TO WARM ALABASTER (#F7F5EF) ==================== -->
+    <section
+      class="band"
+      id="works"
+      data-bg="247,245,239"
+      data-ink="10,31,27"
+      data-muted="83,98,92"
+      data-surface="238,235,226"
+      data-border="10,31,27,0.14"
+      data-btn-bg="10,31,27"
+      data-btn-ink="247,245,239"
+    >
+      <div class="wrap">
+        <div class="section-head reveal-group">
+          <h2 class="display-xl">
+            <span class="line-mask"><span class="line-inner">Selected</span></span>
+            <span class="line-mask"><span class="line-inner" style="--d:100ms">Works</span></span>
+          </h2>
+          <p class="section-intro fade-up" style="--d:160ms">
+            Residences, commercial headquarters, and industrial facilities delivered across Dhaka, Gazipur, Chattogram, and Sylhet.
+          </p>
+        </div>
+
+        <div class="filter-strip">
+          <div class="filter-tabs" role="group" aria-label="Filter projects by district">
+            <button class="filter-tab" type="button" data-district="all" aria-pressed="true">All Projects</button>
+            <button class="filter-tab" type="button" data-district="Dhaka" aria-pressed="false">Dhaka</button>
+            <button class="filter-tab" type="button" data-district="Gazipur" aria-pressed="false">Gazipur</button>
+          </div>
+          <span id="worksCount" style="font-size:14px;color:var(--page-muted);">4 completed structures</span>
+        </div>
+
+        <div class="works-grid" id="worksGrid">
+          <!-- Wide Left -->
+          <div class="work-item wide" data-district="Dhaka">
+            <article class="work-card" data-parallax-card="0.03" tabindex="0" data-project-idx="0">
+              <div class="work-media">
+                <img data-parallax-img src="./assets/project-commercial.jpg" alt="Gulshan 12-story corporate headquarters with exposed concrete fins" loading="lazy">
+              </div>
+              <div class="work-caption">
+                <div>
+                  <h3>Gulshan Avenue Corporate HQ</h3>
+                  <div class="work-meta">Commercial · Gulshan, Dhaka · 94,200 sft</div>
+                </div>
+                <span class="work-year">2025</span>
+              </div>
+            </article>
+          </div>
+
+          <!-- Narrow Right (Staggered Parallax Speed) -->
+          <div class="work-item narrow" data-district="Dhaka">
+            <article class="work-card" data-parallax-card="-0.045" tabindex="0" data-project-idx="1">
+              <div class="work-media">
+                <img data-parallax-img src="./assets/project-residence.jpg" alt="Bashundhara Courtyard Residence with cantilevered concrete slabs and terracotta jali" loading="lazy">
+              </div>
+              <div class="work-caption">
+                <div>
+                  <h3>Block I Courtyard Residence</h3>
+                  <div class="work-meta">Residential · Bashundhara R/A, Dhaka · 11,400 sft</div>
+                </div>
+                <span class="work-year">2026</span>
+              </div>
+            </article>
+          </div>
+
+          <!-- Narrow Left -->
+          <div class="work-item narrow-left" data-district="Dhaka">
+            <article class="work-card" data-parallax-card="0.035" tabindex="0" data-project-idx="2">
+              <div class="work-media">
+                <img data-parallax-img src="./assets/sddl-hero-building.jpg" alt="Dhanmondi 27 Terracotta Mixed-Use Block" loading="lazy">
+              </div>
+              <div class="work-caption">
+                <div>
+                  <h3>Dhanmondi 27 Terracotta Block</h3>
+                  <div class="work-meta">Mixed-Use · Dhanmondi, Dhaka · 48,600 sft</div>
+                </div>
+                <span class="work-year">2026</span>
+              </div>
+            </article>
+          </div>
+
+          <!-- Wide Right -->
+          <div class="work-item wide-right" data-district="Gazipur">
+            <article class="work-card" data-parallax-card="-0.04" tabindex="0" data-project-idx="3">
+              <div class="work-media">
+                <img data-parallax-img src="./assets/project-industrial.jpg" alt="Gazipur sawtooth north-light precast industrial campus" loading="lazy">
+              </div>
+              <div class="work-caption">
+                <div>
+                  <h3>North-Light Logistics Campus</h3>
+                  <div class="work-meta">Industrial · Konabari, Gazipur · 1,12,000 sft</div>
+                </div>
+                <span class="work-year">2026</span>
+              </div>
+            </article>
+          </div>
+        </div>
+
+        <div class="section-footer-action fade-up">
+          <a class="btn btn-line" href="./projects.html">
+            <span class="btn-label" data-text="Explore All Works"><span>Explore All Works</span></span>
+            <span class="btn-arrow" aria-hidden="true">→</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 4. FIVE DISCIPLINES — SMOOTH SHIFT TO PURE WHITE (#FFFFFF) ==================== -->
+    <section
+      class="band"
+      id="disciplines"
+      data-bg="255,255,255"
+      data-ink="10,31,27"
+      data-muted="83,98,92"
+      data-surface="247,245,239"
+      data-border="10,31,27,0.12"
+      data-btn-bg="10,31,27"
+      data-btn-ink="255,255,255"
+    >
+      <div class="wrap disciplines-layout">
+        <div class="disciplines-sticky reveal-group">
+          <h2 class="display-lg">
+            <span class="line-mask"><span class="line-inner">Five disciplines.</span></span>
+            <span class="line-mask"><span class="line-inner" style="--d:100ms">One accountable</span></span>
+            <span class="line-mask"><span class="line-inner" style="--d:200ms">firm.</span></span>
+          </h2>
+          <p class="fade-up" style="--d:260ms;margin:24px 0 32px;color:var(--page-muted);max-width:38ch;font-size:16px;">
+            Instead of splitting architects, structural consultants, and site contractors, SDDL aligns drawings, material procurement, and budget control under a single leadership team.
+          </p>
+          <div class="fade-up" style="--d:320ms">
+            <a class="btn btn-line" href="#contact">
+              <span class="btn-label" data-text="Discuss Your Project"><span>Discuss Your Project</span></span>
+              <span class="btn-arrow" aria-hidden="true">→</span>
+            </a>
+          </div>
+        </div>
+
+        <div class="service-rows">
+          <article class="service-row reveal-group">
+            <h3 class="fade-up">Architectural Design</h3>
+            <div class="fade-up" style="--d:80ms">
+              <p>Climate-responsive spatial planning tailored to Bangladesh plots, daylighting, and RAJUK / CDA regulations.</p>
+              <div class="service-tags">
+                <span>Concept design</span>
+                <span>Working drawings</span>
+                <span>Approval drawings</span>
+                <span>3D visualization</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="service-row reveal-group">
+            <h3 class="fade-up">Construction &amp; Engineering</h3>
+            <div class="fade-up" style="--d:80ms">
+              <p>BNBC-compliant structural engineering, deep piling, fair-faced RCC execution, and full-time resident engineers.</p>
+              <div class="service-tags">
+                <span>Structural design</span>
+                <span>Turnkey construction</span>
+                <span>Soil investigation</span>
+                <span>Site supervision</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="service-row reveal-group">
+            <h3 class="fade-up">Interior Design</h3>
+            <div class="fade-up" style="--d:80ms">
+              <p>Calm, tactile interiors built with honest timber, stone, acoustic detailing, and custom-fabricated joinery.</p>
+              <div class="service-tags">
+                <span>Space planning</span>
+                <span>Finishes &amp; materials</span>
+                <span>Architectural lighting</span>
+                <span>Custom joinery</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="service-row reveal-group">
+            <h3 class="fade-up">Project Management</h3>
+            <div class="fade-up" style="--d:80ms">
+              <p>Transparent milestone scheduling, material batch tracking, and live project-wise ledger reporting for owners.</p>
+              <div class="service-tags">
+                <span>Scheduling</span>
+                <span>BOQ cost control</span>
+                <span>Contractor coordination</span>
+                <span>Progress reporting</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="service-row reveal-group">
+            <h3 class="fade-up">Consultancy Services</h3>
+            <div class="fade-up" style="--d:80ms">
+              <p>Independent pre-construction feasibility, structural peer reviews, and realistic BDT budget forecasting before breaking ground.</p>
+              <div class="service-tags">
+                <span>Feasibility study</span>
+                <span>Cost estimation</span>
+                <span>Design review</span>
+                <span>Approvals advisory</span>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 5. BANGLADESH COST ESTIMATOR — STAYS CLEAN PURE WHITE (#FFFFFF) ==================== -->
+    <section
+      class="band"
+      id="estimator"
+      style="padding-top: 0;"
+      data-bg="255,255,255"
+      data-ink="10,31,27"
+      data-muted="83,98,92"
+      data-surface="247,245,239"
+      data-border="10,31,27,0.12"
+      data-btn-bg="10,31,27"
+      data-btn-ink="255,255,255"
+    >
+      <div class="wrap" style="border-top: 1px solid var(--page-border); padding-top: clamp(72px, 9vw, 128px);">
+        <div class="section-head reveal-group">
+          <h2 class="display-xl">
+            <span class="line-mask"><span class="line-inner">Estimate</span></span>
+            <span class="line-mask"><span class="line-inner" style="--d:100ms">your build.</span></span>
+          </h2>
+          <p class="section-intro fade-up" style="--d:160ms">
+            Enter your plot size in Katha, Decimal, or Square Feet to see an indicative turnkey construction budget in Taka Lakh and Crore.
+          </p>
+        </div>
+
+        <div class="estimator-layout">
+          <div class="est-controls">
+            <div class="est-row-2">
+              <div>
+                <div class="est-label-row">
+                  <label for="plotSizeInput">Plot Size</label>
+                  <div class="unit-switch" role="group" aria-label="Plot area unit">
+                    <button class="unit-btn" type="button" data-unit="katha" aria-pressed="true">Katha</button>
+                    <button class="unit-btn" type="button" data-unit="decimal" aria-pressed="false">Decimal</button>
+                    <button class="unit-btn" type="button" data-unit="sft" aria-pressed="false">Sq Ft</button>
+                  </div>
+                </div>
+                <input class="est-number" id="plotSizeInput" type="number" min="1" step="0.5" value="5">
+                <div class="est-hint" id="plotConversionHint">5 Katha = 3,600 sft plot area (1 katha = 720 sft = 1.65 decimal)</div>
+              </div>
+
+              <div>
+                <div class="est-label-row">
+                  <label for="storeysRange">Storeys</label>
+                  <span class="est-val" id="storeysVal">6 Storeys</span>
+                </div>
+                <input class="clean-range" id="storeysRange" type="range" min="1" max="12" step="1" value="6">
+                <div class="est-hint">Includes ground floor; basements quoted separately.</div>
+              </div>
+            </div>
+
+            <div>
+              <div class="est-label-row">
+                <label for="coverageRange">Ground Coverage</label>
+                <span class="est-val" id="coverageVal">55%</span>
+              </div>
+              <input class="clean-range" id="coverageRange" type="range" min="35" max="70" step="5" value="55">
+              <div class="est-hint">Typical Dhaka urban plots use 50–65%; suburban and rural homes use 35–45%.</div>
+            </div>
+
+            <div>
+              <div class="est-label-row">
+                <label>Building Type &amp; Finish Specification</label>
+              </div>
+              <div class="choice-grid" role="radiogroup" aria-label="Finish tier">
+                <label class="choice-card">
+                  <input type="radio" name="finishRate" value="2550">
+                  <strong>Standard</strong>
+                  <span>Tk 2,550 / sft · Functional RCC &amp; masonry</span>
+                </label>
+                <label class="choice-card">
+                  <input type="radio" name="finishRate" value="3350" checked>
+                  <strong>Architectural</strong>
+                  <span>Tk 3,350 / sft · Fair-faced concrete &amp; brick</span>
+                </label>
+                <label class="choice-card">
+                  <input type="radio" name="finishRate" value="4450">
+                  <strong>Premium Commercial</strong>
+                  <span>Tk 4,450 / sft · Curtain wall, lift &amp; MEP</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="est-summary" aria-live="polite">
+            <div>
+              <span style="font-size:14px;color:var(--page-muted);">Indicative Construction Range</span>
+              <div class="est-range-figure" id="estRangeText">Tk 3.68 Cr – Tk 4.32 Cr</div>
+            </div>
+
+            <div class="est-stats">
+              <div class="est-stat">
+                <span>Total Built Area</span>
+                <strong id="estTotalArea">11,880 sft</strong>
+              </div>
+              <div class="est-stat">
+                <span>Per-Floor Footprint</span>
+                <strong id="estFloorArea">1,980 sft</strong>
+              </div>
+              <div class="est-stat">
+                <span>Benchmark Rate</span>
+                <strong id="estRateDisplay">Tk 3,350 / sft</strong>
+              </div>
+              <div class="est-stat">
+                <span>Midpoint Estimate</span>
+                <strong id="estMidpoint">Tk 3,97,98,000</strong>
+              </div>
+            </div>
+
+            <p class="est-disclaimer">
+              Excludes land cost, RAJUK / municipal approval fees, utility connections, and loose furniture. Pile foundation costs depend on site SPT soil investigation.
+            </p>
+
+            <div>
+              <button class="btn btn-solid" type="button" id="attachEstimateBtn">
+                <span class="btn-label" data-text="Attach Estimate to Inquiry"><span>Attach Estimate to Inquiry</span></span>
+                <span class="btn-arrow" aria-hidden="true">→</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 6. FIELD JOURNAL — SMOOTH SHIFT TO WARM ALABASTER (#F7F5EF) ==================== -->
+    <section
+      class="band"
+      id="journal"
+      data-bg="247,245,239"
+      data-ink="10,31,27"
+      data-muted="83,98,92"
+      data-surface="238,235,226"
+      data-border="10,31,27,0.14"
+      data-btn-bg="10,31,27"
+      data-btn-ink="247,245,239"
+    >
+      <div class="wrap">
+        <div class="section-head reveal-group">
+          <h2 class="display-lg">
+            <span class="line-mask"><span class="line-inner">Field Notes</span></span>
+          </h2>
+          <p class="section-intro fade-up" style="--d:140ms">
+            Technical notes on concrete curing, passive ventilation, and site cost discipline written directly by our engineers.
+          </p>
+        </div>
+
+        <div class="journal-grid">
+          <article class="journal-card fade-up" data-parallax-card="0.025">
+            <time datetime="2026-12-18">December 2026</time>
+            <h3>Curing fair-faced concrete through Dhaka's monsoon humidity</h3>
+            <p>Shuttering oil selection, mix water ratios, and membrane curing schedules that leave exposed slabs sharp without plaster cover.</p>
+          </article>
+
+          <article class="journal-card fade-up" style="--d:90ms" data-parallax-card="-0.02">
+            <time datetime="2026-11-29">November 2026</time>
+            <h3>Why perforated brick screens still outperform full-glass facades</h3>
+            <p>Measured interior temperature drops from handmade terracotta jali walls across west-facing apartments in Dhanmondi and Bashundhara.</p>
+          </article>
+
+          <article class="journal-card fade-up" style="--d:180ms" data-parallax-card="0.025">
+            <time datetime="2026-11-10">November 2026</time>
+            <h3>Reading SPT soil reports before committing to pile lengths</h3>
+            <p>How early bore-log reconciliation protects residential and industrial budgets from unexpected foundation overruns.</p>
+          </article>
+        </div>
+
+        <div class="section-footer-action fade-up">
+          <a class="btn btn-line" href="./journal.html">
+            <span class="btn-label" data-text="Read All Journal Notes"><span>Read All Journal Notes</span></span>
+            <span class="btn-arrow" aria-hidden="true">→</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 7. CONTACT & FOOTER — SMOOTH SHIFT TO NEAR-BLACK EMERALD (#05120F) ==================== -->
+    <section
+      class="band"
+      id="contact"
+      style="padding-bottom: 0;"
+      data-bg="5,18,15"
+      data-ink="247,245,239"
+      data-muted="150,168,160"
+      data-surface="10,31,27"
+      data-border="247,245,239,0.14"
+      data-btn-bg="247,245,239"
+      data-btn-ink="5,18,15"
+    >
+      <div class="wrap">
+        <div class="contact-layout">
+          <div class="reveal-group">
+            <h2 class="display-xl">
+              <span class="line-mask"><span class="line-inner">Tell us about</span></span>
+              <span class="line-mask"><span class="line-inner" style="--d:110ms">your plot.</span></span>
+            </h2>
+            <p class="fade-up" style="--d:180ms;margin:24px 0 36px;color:var(--page-muted);max-width:42ch;font-size:16px;">
+              Share your land location, approximate size, and intended use. A senior architect or project engineer from Sahil Design &amp; Development Limited will reply within two working days.
+            </p>
+
+            <ul class="fact-list fade-up" style="--d:240ms;max-width:420px;">
+              <li><span>Company</span><strong>Sahil Design &amp; Development Limited</strong></li>
+              <li><span>Dhaka Office</span><strong>Dhanmondi, Dhaka, Bangladesh</strong></li>
+              <li><span>Phone</span><strong>+880 1711-004820</strong></li>
+              <li><span>Email</span><strong>hello@sddl.com.bd</strong></li>
+            </ul>
+          </div>
+
+          <form class="clean-form fade-up" id="contactForm" novalidate style="--d:160ms">
+            <div class="field">
+              <label for="cName">Your Name</label>
+              <input id="cName" name="name" type="text" required autocomplete="name" placeholder="Engr. Tariqul Islam">
+            </div>
+            <div class="field">
+              <label for="cPhone">Phone Number</label>
+              <input id="cPhone" name="phone" type="tel" required autocomplete="tel" placeholder="+880 17XX-XXXXXX">
+            </div>
+            <div class="field span-2">
+              <label for="cLocation">Plot Location &amp; District</label>
+              <input id="cLocation" name="location" type="text" required placeholder="Uttara Sector 11, Dhaka">
+            </div>
+            <div class="field span-2">
+              <label for="cMessage">Project Brief</label>
+              <textarea id="cMessage" name="message" rows="4" required placeholder="Plot size, desired storeys, residential or commercial requirements..."></textarea>
+            </div>
+            <div class="span-2" style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding-top:8px;">
+              <span id="formFeedback" style="font-size:14px;color:var(--page-muted);" aria-live="polite"></span>
+              <button class="btn btn-solid" type="submit">
+                <span class="btn-label" data-text="Send Inquiry"><span>Send Inquiry</span></span>
+                <span class="btn-arrow" aria-hidden="true">→</span>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <footer class="site-footer" aria-label="Site footer">
+          <div class="footer-columns">
+            <div>
+              <h3 class="footer-col-title">Sahil Design &amp; Development Limited</h3>
+              <p class="footer-brand-blurb">
+                Integrated architecture, structural engineering, and turnkey construction across Dhaka, Gazipur, Chattogram, and Sylhet.
+              </p>
+            </div>
+
+            <nav aria-label="Practice navigation">
+              <h3 class="footer-col-title">Practice</h3>
+              <ul class="footer-nav">
+                <li><a href="./projects.html">All Works</a></li>
+                <li><a href="#disciplines">Services</a></li>
+                <li><a href="#estimator">BDT Cost Estimator</a></li>
+                <li><a href="./journal.html">Field Journal</a></li>
+                <li><a href="#contact">About SDDL</a></li>
+                <li><a href="#contact">Contact &amp; Offices</a></li>
+              </ul>
+            </nav>
+
+            <nav aria-label="Services SEO links">
+              <h3 class="footer-col-title">Services</h3>
+              <ul class="footer-nav">
+                <li><a href="#disciplines">Architectural Design</a></li>
+                <li><a href="#disciplines">Turnkey Construction</a></li>
+                <li><a href="#disciplines">Structural Engineering</a></li>
+                <li><a href="#disciplines">Interior Architecture</a></li>
+                <li><a href="#disciplines">Project Management</a></li>
+                <li><a href="#disciplines">RAJUK &amp; CDA Advisory</a></li>
+              </ul>
+            </nav>
+
+            <nav aria-label="Locations and resources">
+              <h3 class="footer-col-title">Regions &amp; Portals</h3>
+              <ul class="footer-nav">
+                <li><a href="./projects.html">Dhaka Residential Builds</a></li>
+                <li><a href="./projects.html">Gazipur Industrial Sites</a></li>
+                <li><a href="./projects.html">Commercial Towers</a></li>
+                <li><a href="#estimator">Katha &amp; Decimal Guide</a></li>
+                <li><a href="./erp-dashboard.html">SDDL ERP Workspace →</a></li>
+                <li><a href="./index.html">Design Preview Hub</a></li>
+              </ul>
+            </nav>
+
+            <nav aria-label="Social channels">
+              <h3 class="footer-col-title">Connect</h3>
+              <ul class="footer-nav">
+                <li>
+                  <a href="https://facebook.com" target="_blank" rel="noopener noreferrer">
+                    <svg class="social-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/></svg>
+                    <span>Facebook</span>
+                  </a>
+                </li>
+                <li>
+                  <a href="https://instagram.com" target="_blank" rel="noopener noreferrer">
+                    <svg class="social-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="0.8"/></svg>
+                    <span>Instagram</span>
+                  </a>
+                </li>
+                <li>
+                  <a href="https://linkedin.com" target="_blank" rel="noopener noreferrer">
+                    <svg class="social-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6z"/><rect x="2" y="9" width="4" height="12"/><circle cx="4" cy="4" r="2"/></svg>
+                    <span>LinkedIn</span>
+                  </a>
+                </li>
+                <li>
+                  <a href="https://youtube.com" target="_blank" rel="noopener noreferrer">
+                    <svg class="social-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><polygon points="10 9 15 12 10 15"/></svg>
+                    <span>YouTube</span>
+                  </a>
+                </li>
+                <li>
+                  <a href="https://wa.me/8801711004820" target="_blank" rel="noopener noreferrer">
+                    <svg class="social-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+                    <span>WhatsApp</span>
+                  </a>
+                </li>
+              </ul>
+            </nav>
+          </div>
+
+          <div class="footer-wordmark-wrap" aria-hidden="true">
+            <svg class="footer-wordmark-svg" id="footerWordmarkSvg" viewBox="0 0 1280 110" preserveAspectRatio="xMidYMid meet">
+              <text id="footerWordmarkText" x="0" y="88">Sahil Design &amp; Development</text>
+            </svg>
+          </div>
+
+          <div class="footer-legal">
+            <span>© 2026 Sahil Design &amp; Development Limited. All rights reserved.</span>
+            <div class="footer-legal-links">
+              <a href="#contact">Privacy Policy</a>
+              <a href="#contact">Terms of Service</a>
+              <a href="#contact">Careers</a>
+              <a href="#contact">Sitemap</a>
+            </div>
+          </div>
+        </footer>
+      </div>
+    </section>
+  </main>
+
+  <!-- FLOATING CHAT LAUNCHER & NON-MODAL POPOVER PANEL -->
+  <button class="chat-fab" type="button" popovertarget="chatPanel" aria-label="Open chat with SDDL project desk">
+    <span class="chat-fab-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24">
+        <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+      </svg>
+      <span class="chat-fab-dot"></span>
+    </span>
+    <span>Chat</span>
+  </button>
+
+  <dialog id="chatPanel" popover="auto" aria-labelledby="chatPanelTitle">
+    <div class="chat-head">
+      <div>
+        <strong id="chatPanelTitle">SDDL Project Desk</strong>
+        <span>Sat–Thu · 09:30–18:30 BST</span>
+      </div>
+      <button class="chat-close" type="button" popovertarget="chatPanel" popovertargetaction="hide" aria-label="Close chat">✕</button>
+    </div>
+
+    <div class="chat-messages" id="chatMessages" aria-live="polite">
+      <div class="chat-bubble bot">
+        Welcome to Sahil Design &amp; Development Limited. Ask about plot feasibility, turnkey construction rates, or site visits across Bangladesh.
+      </div>
+    </div>
+
+    <div class="chat-prompts">
+      <button class="chat-chip" type="button" data-q="What is the current per sft turnkey rate in Dhaka?">Turnkey rate in Dhaka</button>
+      <button class="chat-chip" type="button" data-q="Can SDDL handle RAJUK approval and construction together?">RAJUK + Build</button>
+      <button class="chat-chip" type="button" data-q="I want to schedule a site consultation.">Book site visit</button>
+    </div>
+
+    <form class="chat-form" id="chatForm">
+      <label class="sr-only" for="chatInput">Type a message</label>
+      <input id="chatInput" type="text" placeholder="Write a message…" autocomplete="off">
+      <button type="submit">Send</button>
+    </form>
+
+    <div class="chat-channels">
+      <span>Direct line:</span>
+      <div style="display:flex;gap:14px;">
+        <a href="https://wa.me/8801711004820" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+        <a href="tel:+8801711004820">Call Office</a>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- NATIVE MODAL DIALOG: PROJECT DOSSIER -->
+  <dialog id="projectDialog" closedby="any" aria-labelledby="dlgTitle">
+    <div class="dossier-top">
+      <h1 id="dlgTitle">Project Dossier</h1>
+      <form method="dialog">
+        <button class="btn btn-line" type="submit" style="min-height:38px;padding:8px 16px;color:#F7F5EF;border-color:rgba(247,245,239,0.28);">Close</button>
+      </form>
+    </div>
+    <div class="dossier-content">
+      <img id="dlgImg" src="./assets/project-commercial.jpg" alt="">
+      <div style="display:flex;flex-direction:column;justify-content:space-between;gap:20px;">
+        <p id="dlgDesc" style="margin:0;color:#B7C6C0;font-size:15px;"></p>
+        <ul class="fact-list" style="--page-border:rgba(247,245,239,0.14);--page-muted:#96A8A0;--page-ink:#F7F5EF;">
+          <li><span>Location</span><strong id="dlgLoc"></strong></li>
+          <li><span>Category</span><strong id="dlgCat"></strong></li>
+          <li><span>Built Area</span><strong id="dlgArea"></strong></li>
+          <li><span>Floors</span><strong id="dlgFloors"></strong></li>
+          <li><span>Duration</span><strong id="dlgDuration"></strong></li>
+        </ul>
+      </div>
+    </div>
+  </dialog>
+
+  <script>
+    const prefersReduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const root = document.documentElement;
+    const header = document.getElementById('siteHeader');
+
+    // Trigger hero entrance immediately on load
+    requestAnimationFrame(() => {
+      document.getElementById('heroCopy').classList.add('hero-ready');
+      document.querySelectorAll('#heroCopy .fade-up').forEach((el) => el.classList.add('is-revealed'));
+    });
+
+    // ---------- 1. Reveal Observer (Masked Headlines & Clean Stagger) ----------
+    const revealObs = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-revealed');
+            revealObs.unobserve(entry.target);
+          }
+        }
+      },
+      { threshold: 0.14, rootMargin: '0px 0px -6% 0px' }
+    );
+    document.querySelectorAll('.reveal-group, .fade-up').forEach((el) => revealObs.observe(el));
+
+    // ---------- 2. Continuous Scroll-Interpolated Dark <-> Light Color Engine ----------
+    const sections = Array.from(document.querySelectorAll('section[data-bg]')).map((el) => ({
+      el,
+      bg: el.dataset.bg.split(',').map(Number),
+      ink: el.dataset.ink.split(',').map(Number),
+      muted: el.dataset.muted.split(',').map(Number),
+      surface: el.dataset.surface.split(',').map(Number),
+      border: el.dataset.border.split(',').map(Number),
+      btnBg: el.dataset.btnBg.split(',').map(Number),
+      btnInk: el.dataset.btnInk.split(',').map(Number)
+    }));
+
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+    const smoothstep = (t) => t * t * (3 - 2 * t);
+    const mixRgb = (c1, c2, t) => `rgb(${Math.round(lerp(c1[0], c2[0], t))}, ${Math.round(lerp(c1[1], c2[1], t))}, ${Math.round(lerp(c1[2], c2[2], t))})`;
+    const mixRgba = (c1, c2, t) => `rgba(${Math.round(lerp(c1[0], c2[0], t))}, ${Math.round(lerp(c1[1], c2[1], t))}, ${Math.round(lerp(c1[2], c2[2], t))}, ${lerp(c1[3], c2[3], t).toFixed(3)})`;
+
+    function applyThemeBlend(s1, s2, t) {
+      root.style.setProperty('--page-bg', mixRgb(s1.bg, s2.bg, t));
+      root.style.setProperty('--page-ink', mixRgb(s1.ink, s2.ink, t));
+      root.style.setProperty('--page-muted', mixRgb(s1.muted, s2.muted, t));
+      root.style.setProperty('--page-surface', mixRgb(s1.surface, s2.surface, t));
+      root.style.setProperty('--page-border', mixRgba(s1.border, s2.border, t));
+      root.style.setProperty('--page-btn-bg', mixRgb(s1.btnBg, s2.btnBg, t));
+      root.style.setProperty('--page-btn-ink', mixRgb(s1.btnInk, s2.btnInk, t));
+    }
+
+    function updateScrollEffects() {
+      const vh = window.innerHeight;
+      const scrollY = window.scrollY;
+
+      header.classList.toggle('frosted', scrollY > 40);
+
+      // Continuous background & text color morphing between adjacent sections
+      const probeY = scrollY + vh * 0.48;
+      let activeIdx = 0;
+      for (let i = 0; i < sections.length; i++) {
+        const top = sections[i].el.offsetTop;
+        if (probeY >= top) activeIdx = i;
+      }
+
+      const curr = sections[activeIdx];
+      const next = sections[activeIdx + 1];
+
+      if (next && !prefersReduced) {
+        const boundary = next.el.offsetTop;
+        const zone = vh * 0.56; // Smooth morph window spanning viewport height
+        const raw = clamp((probeY - (boundary - zone * 0.65)) / zone, 0, 1);
+        applyThemeBlend(curr, next, smoothstep(raw));
+      } else {
+        applyThemeBlend(curr, curr, 0);
+      }
+
+      if (prefersReduced) return;
+
+      // Hero parallax depth
+      const heroMedia = document.getElementById('heroMedia');
+      const heroH = sections[0].el.offsetHeight || vh;
+      if (scrollY <= heroH * 1.2) {
+        const hp = clamp(scrollY / heroH, 0, 1);
+        heroMedia.style.transform = `translate3d(0, ${(hp * 120).toFixed(1)}px, 0) scale(${(1 + hp * 0.06).toFixed(4)})`;
+      }
+
+      // Kinetic big typography horizontal parallax
+      document.querySelectorAll('[data-kinetic]').forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.bottom < -100 || r.top > vh + 100) return;
+        const dir = Number(el.dataset.kinetic);
+        const progress = (r.top + r.height * 0.5 - vh * 0.5) / vh;
+        el.style.transform = `translate3d(${(progress * dir * 72).toFixed(1)}px, 0, 0)`;
+      });
+
+      // Photo frame internal vertical parallax (desktop & mobile)
+      document.querySelectorAll('[data-parallax-img]').forEach((img) => {
+        const parent = img.parentElement;
+        const r = parent.getBoundingClientRect();
+        if (r.bottom < -80 || r.top > vh + 80) return;
+        const p = clamp((r.top + r.height) / (vh + r.height), 0, 1) - 0.5;
+        img.style.transform = `translate3d(0, ${(p * 54).toFixed(1)}px, 0)`;
+      });
+
+      // Subtle opposing card scroll parallax (desktop only)
+      if (window.innerWidth >= 860) {
+        document.querySelectorAll('[data-parallax-card]').forEach((card) => {
+          const r = card.getBoundingClientRect();
+          if (r.bottom < -120 || r.top > vh + 120) return;
+          const speed = Number(card.dataset.parallaxCard);
+          const offset = (r.top + r.height * 0.5 - vh * 0.5) * speed;
+          card.style.transform = `translate3d(0, ${offset.toFixed(1)}px, 0)`;
+        });
+      }
+    }
+
+    // ---------- 3. Butter-Smooth Inertia Scroll Engine (Lenis-style, Accessible) ----------
+    let targetScroll = window.scrollY;
+    let currentScroll = window.scrollY;
+    let smoothRunning = false;
+    const isFinePointer = matchMedia('(pointer: fine)').matches;
+
+    function smoothLoop() {
+      const diff = targetScroll - currentScroll;
+      if (Math.abs(diff) > 0.35) {
+        currentScroll += diff * 0.095;
+        window.scrollTo(0, currentScroll);
+        updateScrollEffects();
+        requestAnimationFrame(smoothLoop);
+      } else {
+        currentScroll = targetScroll;
+        window.scrollTo(0, currentScroll);
+        updateScrollEffects();
+        smoothRunning = false;
+      }
+    }
+
+    function kickSmoothScroll(newTarget) {
+      const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      targetScroll = clamp(newTarget, 0, maxScroll);
+      if (!smoothRunning) {
+        currentScroll = window.scrollY;
+        smoothRunning = true;
+        requestAnimationFrame(smoothLoop);
+      }
+    }
+
+    if (!prefersReduced && isFinePointer) {
+      window.addEventListener('wheel', (e) => {
+        if (document.querySelector('dialog[open]') || e.ctrlKey) return;
+        e.preventDefault();
+        const delta = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaY;
+        kickSmoothScroll((smoothRunning ? targetScroll : window.scrollY) + delta * 0.92);
+      }, { passive: false });
+
+      // Smooth anchor navigation integrated with the same loop
+      document.querySelectorAll('a[href^="#"]').forEach((link) => {
+        link.addEventListener('click', (e) => {
+          const id = link.getAttribute('href').slice(1);
+          const targetEl = id ? document.getElementById(id) : document.body;
+          if (!targetEl) return;
+          e.preventDefault();
+          const top = id === 'top' ? 0 : targetEl.getBoundingClientRect().top + window.scrollY - 64;
+          kickSmoothScroll(top);
+        });
+      });
+    }
+
+    window.addEventListener('scroll', () => {
+      if (!smoothRunning) {
+        targetScroll = window.scrollY;
+        currentScroll = window.scrollY;
+        updateScrollEffects();
+      }
+    }, { passive: true });
+    window.addEventListener('resize', updateScrollEffects);
+    updateScrollEffects();
+
+    // ---------- 4. Interactive Elevation-to-Built Slider ----------
+    const compareFrame = document.getElementById('compareFrame');
+    const compareRange = document.getElementById('compareRange');
+    const splitTabs = document.querySelectorAll('.split-tab');
+
+    function setSplit(val) {
+      const v = clamp(Number(val), 0, 100);
+      compareFrame.style.setProperty('--split', v + '%');
+      compareRange.value = v;
+      splitTabs.forEach((b) => b.setAttribute('aria-pressed', String(Math.abs(Number(b.dataset.split) - v) < 5)));
+    }
+    compareRange.addEventListener('input', (e) => setSplit(e.target.value));
+    splitTabs.forEach((b) => b.addEventListener('click', () => setSplit(b.dataset.split)));
+
+    // ---------- 5. Selected Works District Filter & Native Dossier Dialog ----------
+    const filterTabs = document.querySelectorAll('.filter-tab');
+    const workItems = document.querySelectorAll('.work-item');
+    const worksCount = document.getElementById('worksCount');
+
+    filterTabs.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const d = btn.dataset.district;
+        filterTabs.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+        let count = 0;
+        workItems.forEach((item) => {
+          const match = d === 'all' || item.dataset.district === d;
+          item.style.display = match ? '' : 'none';
+          if (match) count++;
+        });
+        worksCount.textContent = `${count} completed structure${count === 1 ? '' : 's'}`;
+        updateScrollEffects();
+      });
+    });
+
+    const projectDetails = [
+      {
+        title: 'Gulshan Avenue Corporate HQ',
+        img: './assets/project-commercial.jpg',
+        desc: 'Twelve-story commercial headquarters framed by full-height precast architectural concrete fins that reduce solar heat gain across the low-iron glass curtain wall, anchored by a shaded double-height street arcade.',
+        loc: 'Gulshan Avenue, Dhaka',
+        cat: 'Commercial',
+        area: '94,200 sft',
+        floors: '2B + G + 11',
+        duration: '30 Months'
+      },
+      {
+        title: 'Block I Courtyard Residence',
+        img: './assets/project-residence.jpg',
+        desc: 'Private four-story tropical residence designed around a shaded water court. Cantilevered fair-faced RCC slabs, perforated terracotta brick screens, and Burmese teak louvers moderate heat year-round.',
+        loc: 'Bashundhara R/A, Dhaka',
+        cat: 'Residential',
+        area: '11,400 sft',
+        floors: 'G + 3',
+        duration: '18 Months'
+      },
+      {
+        title: 'Dhanmondi 27 Terracotta Block',
+        img: './assets/sddl-hero-building.jpg',
+        desc: 'Mixed-use urban structure pairing a double-height retail colonnade with deeply recessed planted residences cast in board-formed M30 concrete and local kiln-fired brick.',
+        loc: 'Dhanmondi 27, Dhaka',
+        cat: 'Mixed-Use',
+        area: '48,600 sft',
+        floors: 'B + G + 7',
+        duration: '24 Months'
+      },
+      {
+        title: 'North-Light Logistics Campus',
+        img: './assets/project-industrial.jpg',
+        desc: 'Clear-span industrial production and warehousing campus with sawtooth north-light skylight bays, fluted precast walls, and laser-screeded heavy floor slabs.',
+        loc: 'Konabari, Gazipur',
+        cat: 'Industrial',
+        area: '1,12,000 sft',
+        floors: '36m Clear Span + Mezzanine',
+        duration: '14 Months'
+      }
+    ];
+
+    const projectDialog = document.getElementById('projectDialog');
+    function openDossier(idx) {
+      const p = projectDetails[idx];
+      document.getElementById('dlgTitle').textContent = p.title;
+      document.getElementById('dlgImg').src = p.img;
+      document.getElementById('dlgImg').alt = p.title;
+      document.getElementById('dlgDesc').textContent = p.desc;
+      document.getElementById('dlgLoc').textContent = p.loc;
+      document.getElementById('dlgCat').textContent = p.cat;
+      document.getElementById('dlgArea').textContent = p.area;
+      document.getElementById('dlgFloors').textContent = p.floors;
+      document.getElementById('dlgDuration').textContent = p.duration;
+      projectDialog.showModal();
+    }
+
+    document.querySelectorAll('.work-card').forEach((card) => {
+      card.addEventListener('click', () => openDossier(Number(card.dataset.projectIdx)));
+      card.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openDossier(Number(card.dataset.projectIdx));
+        }
+      });
+    });
+
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      const outside = (e, dlg) => {
+        const r = dlg.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      let pressed = false;
+      projectDialog.addEventListener('pointerdown', (e) => { pressed = outside(e, projectDialog); });
+      projectDialog.addEventListener('pointerup', (e) => { if (pressed && outside(e, projectDialog)) projectDialog.close(); });
+    }
+    projectDialog.addEventListener('close', () => { projectDialog.returnValue = ''; });
+
+    // ---------- 6. Bangladesh Katha / Decimal / Sq Ft Cost Estimator ----------
+    let currentUnit = 'katha';
+    const plotInput = document.getElementById('plotSizeInput');
+    const storeysRange = document.getElementById('storeysRange');
+    const coverageRange = document.getElementById('coverageRange');
+    const unitBtns = document.querySelectorAll('.unit-btn');
+
+    function formatShortTk(val) {
+      if (val >= 10000000) return `Tk ${(val / 10000000).toFixed(2)} Cr`;
+      return `Tk ${Math.round(val / 100000)} Lakh`;
+    }
+
+    function computeEstimate() {
+      const raw = Math.max(0.5, Number(plotInput.value) || 0);
+      const storeys = Number(storeysRange.value);
+      const cov = Number(coverageRange.value) / 100;
+      const rate = Number(document.querySelector('input[name="finishRate"]:checked').value);
+
+      let plotSft = raw;
+      if (currentUnit === 'katha') plotSft = raw * 720;
+      else if (currentUnit === 'decimal') plotSft = raw * 435.6;
+
+      const perFloor = Math.round(plotSft * cov);
+      const totalArea = perFloor * storeys;
+      const mid = totalArea * rate;
+      const low = mid * 0.92;
+      const high = mid * 1.09;
+
+      document.getElementById('storeysVal').textContent = `${storeys} Storey${storeys > 1 ? 's' : ''}`;
+      document.getElementById('coverageVal').textContent = `${Math.round(cov * 100)}%`;
+
+      const unitLabel = currentUnit === 'katha' ? 'Katha' : currentUnit === 'decimal' ? 'Decimal' : 'sft';
+      document.getElementById('plotConversionHint').textContent =
+        `${raw} ${unitLabel} = ${Math.round(plotSft).toLocaleString('en-IN')} sft plot area (1 katha = 720 sft = 1.65 decimal)`;
+
+      document.getElementById('estRangeText').textContent = `${formatShortTk(low)} – ${formatShortTk(high)}`;
+      document.getElementById('estTotalArea').textContent = `${totalArea.toLocaleString('en-IN')} sft`;
+      document.getElementById('estFloorArea').textContent = `${perFloor.toLocaleString('en-IN')} sft`;
+      document.getElementById('estRateDisplay').textContent = `Tk ${rate.toLocaleString('en-IN')} / sft`;
+      document.getElementById('estMidpoint').textContent = `Tk ${Math.round(mid).toLocaleString('en-IN')}`;
+    }
+
+    unitBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextUnit = btn.dataset.unit;
+        if (nextUnit === currentUnit) return;
+        const currVal = Number(plotInput.value) || 5;
+        let sft = currentUnit === 'katha' ? currVal * 720 : currentUnit === 'decimal' ? currVal * 435.6 : currVal;
+        currentUnit = nextUnit;
+        if (nextUnit === 'katha') plotInput.value = +(sft / 720).toFixed(1);
+        else if (nextUnit === 'decimal') plotInput.value = +(sft / 435.6).toFixed(1);
+        else plotInput.value = Math.round(sft);
+        unitBtns.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+        computeEstimate();
+      });
+    });
+
+    plotInput.addEventListener('input', computeEstimate);
+    storeysRange.addEventListener('input', computeEstimate);
+    coverageRange.addEventListener('input', computeEstimate);
+    document.querySelectorAll('input[name="finishRate"]').forEach((r) => r.addEventListener('change', computeEstimate));
+    computeEstimate();
+
+    document.getElementById('attachEstimateBtn').addEventListener('click', () => {
+      const range = document.getElementById('estRangeText').textContent;
+      const area = document.getElementById('estTotalArea').textContent;
+      const storeys = storeysRange.value;
+      document.getElementById('cMessage').value =
+        `Indicative Estimate: ${plotInput.value} ${currentUnit} plot, ${storeys} storeys (${area} built area), estimated ${range}. Requesting consultation.`;
+      const contactTop = document.getElementById('contact').getBoundingClientRect().top + window.scrollY - 64;
+      if (!prefersReduced && isFinePointer) kickSmoothScroll(contactTop);
+      else window.scrollTo({ top: contactTop, behavior: 'auto' });
+      setTimeout(() => document.getElementById('cName').focus(), 400);
+    });
+
+    // ---------- 7. Contact Form Preview Handler ----------
+    document.getElementById('contactForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('cName').value.trim();
+      const phone = document.getElementById('cPhone').value.trim();
+      const fb = document.getElementById('formFeedback');
+      if (!name || !phone) {
+        fb.textContent = 'Please enter both your name and phone number.';
+        return;
+      }
+      fb.textContent = `Thank you, ${name}. Your brief is ready (connects to PostgreSQL in Phase 7).`;
+      e.target.reset();
+    });
+
+    // ---------- 8. Interactive Studio Chat Panel ----------
+    const chatMessages = document.getElementById('chatMessages');
+    const chatForm = document.getElementById('chatForm');
+    const chatInput = document.getElementById('chatInput');
+
+    function pushChatMessage(text) {
+      const clean = text.trim();
+      if (!clean) return;
+      const userEl = document.createElement('div');
+      userEl.className = 'chat-bubble user';
+      userEl.textContent = clean;
+      chatMessages.appendChild(userEl);
+
+      const lower = clean.toLowerCase();
+      let reply = 'Thank you. A project engineer from Sahil Design & Development Limited will follow up — share your phone or use WhatsApp below for immediate assistance.';
+      if (lower.includes('rate') || lower.includes('sft') || lower.includes('cost')) {
+        reply = 'Current Dhaka benchmarks range from Tk 2,550/sft (Standard) to Tk 3,350/sft (Architectural) and Tk 4,450/sft (Commercial). Try the Katha/Decimal estimator above for a tailored range.';
+      } else if (lower.includes('rajuk') || lower.includes('approval')) {
+        reply = 'Yes — our Architectural Design and Consultancy teams manage full RAJUK/CDA drawing approvals, soil testing, and turnkey site execution under one contract.';
+      } else if (lower.includes('visit') || lower.includes('consult')) {
+        reply = 'We schedule Dhaka and Gazipur plot visits Saturday through Thursday. Leave your plot location in the inquiry form or message us directly on WhatsApp.';
+      }
+
+      setTimeout(() => {
+        const botEl = document.createElement('div');
+        botEl.className = 'chat-bubble bot';
+        botEl.textContent = reply;
+        chatMessages.appendChild(botEl);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+      }, 220);
+
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    chatForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      pushChatMessage(chatInput.value);
+      chatInput.value = '';
+    });
+
+    document.querySelectorAll('.chat-chip').forEach((chip) => {
+      chip.addEventListener('click', () => pushChatMessage(chip.dataset.q));
+    });
+
+    // ---------- 9. Exact 100% Full-Width Responsive Footer Wordmark ----------
+    function fitFooterWordmark() {
+      const svg = document.getElementById('footerWordmarkSvg');
+      const txt = document.getElementById('footerWordmarkText');
+      if (!svg || !txt) return;
+      const box = txt.getBBox();
+      if (box.width > 0 && box.height > 0) {
+        svg.setAttribute('viewBox', `${box.x.toFixed(1)} ${box.y.toFixed(1)} ${box.width.toFixed(1)} ${box.height.toFixed(1)}`);
+      }
+    }
+    fitFooterWordmark();
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(fitFooterWordmark);
+    }
+    window.addEventListener('resize', fitFooterWordmark);
+  </script>
+</body>
+</html>

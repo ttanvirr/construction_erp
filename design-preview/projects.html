@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>All Works — Sahil Design &amp; Development Limited (SDDL)</title>
+  <meta name="description" content="Completed residential, commercial, mixed-use, and industrial projects by Sahil Design &amp; Development Limited (SDDL) across Bangladesh.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --gutter: clamp(16px, 2.6vw, 40px);
+      --max-w: 1760px;
+      --bg: #F7F5EF;
+      --ink: #0A1F1B;
+      --muted: #53625C;
+      --border: rgba(10, 31, 27, 0.14);
+      --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; font-family: "Manrope", system-ui, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.55; }
+    h1, h2, h3 { font-family: "Bricolage Grotesque", system-ui, sans-serif; letter-spacing: -0.035em; line-height: 1.02; margin: 0; }
+    img { display: block; width: 100%; }
+    a { color: inherit; }
+    .wrap { max-width: var(--max-w); margin-inline: auto; padding-inline: var(--gutter); }
+    header { height: 68px; border-bottom: 1px solid var(--border); display: flex; align-items: center; position: sticky; top: 0; background: rgba(247,245,239,0.92); backdrop-filter: blur(10px); z-index: 20; }
+    .nav { display: flex; justify-content: space-between; align-items: center; width: 100%; gap: 20px; }
+    .brand { text-decoration: none; font-family: "Bricolage Grotesque", sans-serif; font-weight: 700; font-size: 20px; letter-spacing: 0.08em; }
+    .nav-links { display: flex; gap: 24px; font-size: 14px; font-weight: 500; }
+    .nav-links a { text-decoration: none; opacity: 0.78; }
+    .nav-links a:hover, .nav-links a[aria-current="page"] { opacity: 1; text-decoration: underline; }
+    main { padding-block: clamp(48px, 6vw, 88px) 96px; }
+    .head { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 20px; padding-bottom: 28px; border-bottom: 1px solid var(--border); margin-bottom: 36px; }
+    .head h1 { font-size: clamp(40px, 6vw, 84px); }
+    .filters { display: flex; flex-wrap: wrap; gap: 20px; }
+    .f-btn { background: none; border: none; border-bottom: 1.5px solid transparent; padding: 6px 0; font-family: inherit; font-size: 14.5px; color: var(--muted); cursor: pointer; }
+    .f-btn[aria-pressed="true"], .f-btn:hover { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 44px clamp(20px, 2.4vw, 36px); }
+    .card figure { margin: 0; aspect-ratio: 4/3; overflow: hidden; background: #EAE6DC; }
+    .card img { height: 100%; object-fit: cover; transition: transform 520ms var(--ease-expo); }
+    .card:hover img { transform: scale(1.04); }
+    .card-info { padding: 16px 0; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+    .card-info h2 { font-size: 24px; }
+    .meta { font-size: 14px; color: var(--muted); margin-top: 5px; }
+    footer { border-top: 1px solid var(--border); padding-block: 32px; font-size: 13.5px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="./public-site.html">SDDL</a>
+      <nav class="nav-links" aria-label="Archive navigation">
+        <a href="./public-site.html">Home</a>
+        <a href="./projects.html" aria-current="page">All Works</a>
+        <a href="./journal.html">Journal</a>
+        <a href="./public-site.html#contact">Contact</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="head">
+      <div>
+        <h1>All Works</h1>
+        <p style="margin:10px 0 0;color:var(--muted);max-width:52ch;">Selected residential, commercial, and industrial commissions delivered by Sahil Design &amp; Development Limited across Bangladesh.</p>
+      </div>
+      <div class="filters" role="group" aria-label="Filter projects by category">
+        <button class="f-btn" type="button" data-cat="all" aria-pressed="true">All (4)</button>
+        <button class="f-btn" type="button" data-cat="Residential" aria-pressed="false">Residential</button>
+        <button class="f-btn" type="button" data-cat="Commercial" aria-pressed="false">Commercial</button>
+        <button class="f-btn" type="button" data-cat="Industrial" aria-pressed="false">Industrial</button>
+      </div>
+    </div>
+
+    <div class="grid" id="archiveGrid">
+      <article class="card" data-cat="Commercial">
+        <figure><img src="./assets/project-commercial.jpg" alt="Gulshan Avenue Corporate HQ"></figure>
+        <div class="card-info">
+          <div><h2>Gulshan Avenue Corporate HQ</h2><div class="meta">Commercial · Gulshan, Dhaka · 94,200 sft</div></div>
+          <span style="color:var(--muted);font-size:14px;">2025</span>
+        </div>
+      </article>
+      <article class="card" data-cat="Residential">
+        <figure><img src="./assets/project-residence.jpg" alt="Block I Courtyard Residence"></figure>
+        <div class="card-info">
+          <div><h2>Block I Courtyard Residence</h2><div class="meta">Residential · Bashundhara R/A, Dhaka · 11,400 sft</div></div>
+          <span style="color:var(--muted);font-size:14px;">2026</span>
+        </div>
+      </article>
+      <article class="card" data-cat="Residential">
+        <figure><img src="./assets/sddl-hero-building.jpg" alt="Dhanmondi 27 Terracotta Block"></figure>
+        <div class="card-info">
+          <div><h2>Dhanmondi 27 Terracotta Block</h2><div class="meta">Mixed-Use · Dhanmondi, Dhaka · 48,600 sft</div></div>
+          <span style="color:var(--muted);font-size:14px;">2026</span>
+        </div>
+      </article>
+      <article class="card" data-cat="Industrial">
+        <figure><img src="./assets/project-industrial.jpg" alt="North-Light Logistics Campus"></figure>
+        <div class="card-info">
+          <div><h2>North-Light Logistics Campus</h2><div class="meta">Industrial · Konabari, Gazipur · 1,12,000 sft</div></div>
+          <span style="color:var(--muted);font-size:14px;">2026</span>
+        </div>
+      </article>
+    </div>
+  </main>
+
+  <footer class="wrap" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+    <span>Sahil Design &amp; Development Limited (SDDL)</span>
+    <a href="./public-site.html">← Back to SDDL Homepage</a>
+  </footer>
+
+  <script>
+    const btns = document.querySelectorAll('.f-btn');
+    const cards = document.querySelectorAll('#archiveGrid .card');
+    btns.forEach((b) => b.addEventListener('click', () => {
+      btns.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      const c = b.dataset.cat;
+      cards.forEach((card) => { card.style.display = (c === 'all' || card.dataset.cat === c) ? '' : 'none'; });
+    }));
+  </script>
+</body>
+</html>

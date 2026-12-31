@@ -1,0 +1,2010 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem('sddl-color-scheme') ?? 'light dark';
+    } catch {}
+  </script>
+  <title>Sahil Design &amp; Development Limited (SDDL) — Construction ERP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./tokens.css">
+  <style>
+    /* ==================== ERP APP SHELL (ULTRA-LIGHTWEIGHT SWISS LEDGER) ==================== */
+    .erp-shell {
+      display: grid;
+      grid-template-columns: 1fr;
+      min-height: 100dvh;
+    }
+
+    @media (min-width: 1024px) {
+      .erp-shell {
+        grid-template-columns: 238px minmax(0, 1fr);
+      }
+    }
+
+    /* Sidebar */
+    .sidebar {
+      background: var(--bg-surface);
+      border-right: 1px solid var(--border-hairline);
+      display: flex;
+      flex-direction: column;
+      position: fixed;
+      inset-block: 0;
+      inset-inline-start: 0;
+      width: 248px;
+      z-index: 50;
+      transform: translateX(-100%);
+      transition: transform 160ms ease;
+    }
+
+    .sidebar.open {
+      transform: translateX(0);
+    }
+
+    @media (min-width: 1024px) {
+      .sidebar {
+        position: sticky;
+        top: 0;
+        height: 100dvh;
+        width: 238px;
+        transform: none;
+      }
+    }
+
+    .sidebar-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(12, 15, 14, 0.45);
+      z-index: 45;
+    }
+
+    .sidebar-backdrop.open {
+      display: block;
+    }
+
+    @media (min-width: 1024px) {
+      .sidebar-backdrop { display: none !important; }
+    }
+
+    .side-brand {
+      height: 54px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .side-brand-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      text-decoration: none;
+      color: var(--ink-primary);
+    }
+
+    .side-brand-mark {
+      width: 24px;
+      height: 24px;
+      border: 1.5px solid var(--accent);
+      display: grid;
+      place-items: center;
+      color: var(--accent);
+    }
+
+    .side-brand-name {
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: 0.14em;
+    }
+
+    .side-badge {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 2px 6px;
+      border: 1px solid var(--border-hairline);
+      color: var(--ink-muted);
+      border-radius: var(--radius-xs);
+    }
+
+    .side-nav {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .nav-group-label {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+      padding: 0 8px 4px;
+    }
+
+    .nav-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .nav-item {
+      width: 100%;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: var(--radius-xs);
+      color: var(--ink-secondary);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 500;
+      padding: 7px 9px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+      text-align: left;
+      text-decoration: none;
+      min-height: 34px;
+      transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+    }
+
+    .nav-item:hover {
+      background: var(--bg-subtle);
+      color: var(--ink-primary);
+    }
+
+    .nav-item[aria-current="page"] {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+      font-weight: 600;
+    }
+
+    .nav-item-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+
+    .nav-pill {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 1px 5px;
+      border-radius: var(--radius-xs);
+      background: var(--bg-subtle);
+      color: var(--ink-muted);
+    }
+
+    .nav-pill.new {
+      background: var(--positive-soft);
+      color: var(--positive);
+    }
+
+    .side-footer {
+      border-top: 1px solid var(--border-hairline);
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .user-chip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+    }
+
+    .user-chip strong { display: block; color: var(--ink-primary); font-size: 12.5px; }
+    .user-chip span { font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-muted); }
+
+    /* Main Column */
+    .erp-main {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    /* Top Bar */
+    .topbar {
+      height: 54px;
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+      padding: 0 clamp(14px, 2.4vw, 28px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .menu-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      border: 1px solid var(--border-hairline);
+      background: transparent;
+      color: var(--ink-primary);
+      border-radius: var(--radius-xs);
+      cursor: pointer;
+    }
+
+    @media (min-width: 1024px) {
+      .menu-btn { display: none; }
+    }
+
+    .breadcrumb {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .breadcrumb strong {
+      color: var(--ink-primary);
+      font-weight: 600;
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .cmd-trigger {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 10px;
+      height: 34px;
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-xs);
+      color: var(--ink-muted);
+      font-size: 12.5px;
+      cursor: pointer;
+    }
+
+    .cmd-trigger:hover {
+      border-color: var(--border-strong);
+      color: var(--ink-primary);
+    }
+
+    .kbd {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      padding: 1px 5px;
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-surface);
+      border-radius: 2px;
+      color: var(--ink-secondary);
+    }
+
+    .icon-btn {
+      height: 34px;
+      padding: 0 10px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: transparent;
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-xs);
+      color: var(--ink-secondary);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      cursor: pointer;
+      text-decoration: none;
+    }
+
+    .icon-btn:hover {
+      border-color: var(--border-strong);
+      color: var(--ink-primary);
+      background: var(--bg-subtle);
+    }
+
+    .btn-sm-primary {
+      height: 34px;
+      padding: 0 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--accent);
+      border: 1px solid var(--accent);
+      color: light-dark(#F7F5EF, #05120F);
+      border-radius: var(--radius-xs);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-sm-primary:hover {
+      background: var(--accent-hover);
+    }
+
+    /* Two-state theme toggle CSS branching (Modern Web Guidance) */
+    .theme-opt-dark { display: inline-flex; align-items: center; gap: 5px; }
+    .theme-opt-light { display: none; align-items: center; gap: 5px; }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-opt-dark { display: none; }
+      :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-opt-light { display: inline-flex; }
+    }
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-opt-dark { display: none; }
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-opt-light { display: inline-flex; }
+
+    /* ==================== VIEW WORKSPACE ==================== */
+    .workspace {
+      padding: clamp(16px, 2.4vw, 28px);
+      max-width: 1360px;
+      width: 100%;
+    }
+
+    .view-panel { display: none; }
+    .view-panel.active { display: block; }
+
+    .view-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-bottom: 18px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .view-head h1 {
+      font-size: clamp(20px, 2.2vw, 26px);
+      font-weight: 600;
+    }
+
+    .view-sub {
+      font-size: 13px;
+      color: var(--ink-secondary);
+      margin: 4px 0 0;
+    }
+
+    .filter-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .erp-select {
+      height: 34px;
+      padding: 0 10px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-xs);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+    }
+
+    /* KPI Strip (Crisp 1px Grid — Zero Heavy Shadows or Gradients) */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .kpi-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-xs);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .kpi-card.emphasis {
+      border-left: 3px solid var(--positive);
+    }
+
+    .kpi-card.emphasis-accent {
+      border-left: 3px solid var(--accent);
+    }
+
+    .kpi-label {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .kpi-value {
+      font-family: var(--font-mono);
+      font-size: clamp(17px, 1.8vw, 21px);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink-primary);
+    }
+
+    .kpi-value.pos { color: var(--positive); }
+    .kpi-value.neg { color: var(--negative); }
+
+    .kpi-note {
+      font-size: 11.5px;
+      color: var(--ink-muted);
+    }
+
+    /* Panels & Tables */
+    .split-2 {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+
+    @media (min-width: 1100px) {
+      .split-2 { grid-template-columns: 1.45fr 0.85fr; }
+    }
+
+    .panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-xs);
+      margin-bottom: 16px;
+      overflow: hidden;
+    }
+
+    .panel-head {
+      padding: 11px 16px;
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      background: var(--bg-subtle);
+    }
+
+    .panel-head h2 {
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .panel-meta {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+
+    .table-scroll {
+      overflow-x: auto;
+    }
+
+    table.ledger {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    table.ledger th {
+      text-align: left;
+      padding: 9px 14px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-muted);
+      border-bottom: 1px solid var(--border-hairline);
+      white-space: nowrap;
+      background: var(--bg-surface);
+    }
+
+    table.ledger td {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border-hairline);
+      color: var(--ink-primary);
+      vertical-align: middle;
+    }
+
+    table.ledger tbody tr:hover {
+      background: var(--bg-subtle);
+    }
+
+    table.ledger tr.clickable {
+      cursor: pointer;
+    }
+
+    table.ledger tfoot td {
+      font-weight: 600;
+      background: var(--bg-subtle);
+      border-top: 1px solid var(--border-strong);
+      border-bottom: none;
+    }
+
+    .num {
+      text-align: right !important;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .num.pos { color: var(--positive); }
+    .num.neg { color: var(--negative); }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      padding: 2px 7px;
+      border-radius: var(--radius-xs);
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-subtle);
+      color: var(--ink-secondary);
+      white-space: nowrap;
+    }
+
+    .badge.pos { background: var(--positive-soft); color: var(--positive); border-color: transparent; }
+    .badge.neg { background: var(--negative-soft); color: var(--negative); border-color: transparent; }
+    .badge.warn { background: var(--warning-soft); color: var(--warning); border-color: transparent; }
+    .badge.accent { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+
+    .action-link {
+      background: transparent;
+      border: 1px solid var(--border-hairline);
+      color: var(--ink-primary);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 4px 8px;
+      border-radius: var(--radius-xs);
+      cursor: pointer;
+    }
+
+    .action-link:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .action-link.danger:hover {
+      border-color: var(--negative);
+      color: var(--negative);
+    }
+
+    /* Inline SVG Cashflow Chart */
+    .chart-wrap {
+      padding: 16px;
+    }
+
+    .chart-legend {
+      display: flex;
+      gap: 16px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-muted);
+      margin-bottom: 10px;
+    }
+
+    .legend-dot {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      margin-right: 5px;
+      vertical-align: middle;
+    }
+
+    .alert-banner {
+      padding: 10px 14px;
+      border: 1px solid var(--border-hairline);
+      border-left: 3px solid var(--warning);
+      background: var(--warning-soft);
+      color: var(--ink-primary);
+      font-size: 12.5px;
+      margin-bottom: 14px;
+      display: none;
+    }
+
+    .alert-banner.visible { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+
+    /* Setup Grid */
+    .setup-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .setup-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      padding: 14px;
+      border-radius: var(--radius-xs);
+    }
+
+    .setup-card strong { display: block; font-size: 13.5px; margin-bottom: 4px; }
+    .setup-card span { font-size: 12px; color: var(--ink-muted); display: block; }
+    .setup-card .mono { margin-top: 8px; font-size: 11px; color: var(--accent); display: block; }
+
+    /* ==================== NATIVE DIALOGS: A4 MONEY RECEIPT & CTRL+K ==================== */
+    .dlg-header {
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: var(--bg-subtle);
+    }
+
+    .dlg-header h1 {
+      font-size: 15px;
+      font-weight: 600;
+    }
+
+    .dlg-body {
+      padding: 18px;
+      overflow-y: auto;
+    }
+
+    /* A4 Printable Receipt Sheet */
+    .receipt-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+      padding: 10px 14px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+    }
+
+    .receipt-sheet {
+      background: #FFFFFF;
+      color: #141715;
+      border: 1px solid #C8C3B8;
+      padding: var(--rcpt-top, 18mm) 18mm var(--rcpt-bottom, 16mm) 18mm;
+      font-family: var(--font-sans);
+    }
+
+    .rcpt-letterhead {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      border-bottom: 2px solid #141715;
+      padding-bottom: 12px;
+      margin-bottom: 18px;
+    }
+
+    .rcpt-title {
+      text-align: center;
+      font-family: var(--font-display);
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      border: 1px solid #141715;
+      padding: 5px 14px;
+      display: inline-block;
+      margin: 0 auto 16px;
+    }
+
+    .rcpt-grid {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 16px;
+      font-size: 13px;
+    }
+
+    .rcpt-grid td {
+      padding: 8px 10px;
+      border: 1px solid #D8D2C5;
+    }
+
+    .rcpt-grid td:first-child {
+      width: 34%;
+      background: #F6F4EE;
+      font-weight: 600;
+      color: #3A3F3B;
+    }
+
+    .rcpt-words {
+      background: #F6F4EE;
+      border: 1px solid #D8D2C5;
+      padding: 10px 12px;
+      font-size: 13px;
+      margin-bottom: 22px;
+    }
+
+    .rcpt-sigs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 40px;
+      margin-top: 38px;
+      font-size: 12px;
+    }
+
+    .rcpt-sig-line {
+      border-top: 1px solid #141715;
+      padding-top: 6px;
+    }
+
+    /* Command Palette */
+    #cmdDialog {
+      max-width: min(92vw, 520px);
+    }
+
+    .cmd-input {
+      width: 100%;
+      border: none;
+      border-bottom: 1px solid var(--border-hairline);
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      padding: 14px 16px;
+      font-size: 14px;
+      font-family: var(--font-sans);
+    }
+
+    .cmd-input:focus { outline: none; }
+
+    .cmd-list {
+      list-style: none;
+      margin: 0;
+      padding: 8px;
+      max-height: 300px;
+      overflow-y: auto;
+    }
+
+    .cmd-list button {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: none;
+      padding: 9px 10px;
+      border-radius: var(--radius-xs);
+      color: var(--ink-primary);
+      font-size: 13px;
+      display: flex;
+      justify-content: space-between;
+      cursor: pointer;
+    }
+
+    .cmd-list button:hover, .cmd-list button:focus-visible {
+      background: var(--bg-subtle);
+      color: var(--accent);
+    }
+
+    /* Dedicated A4 Print CSS */
+    @media print {
+      body > *:not(#receiptDialog) { display: none !important; }
+      #receiptDialog {
+        position: static;
+        border: none;
+        box-shadow: none;
+        max-width: 100%;
+        max-height: none;
+        width: 100%;
+      }
+      #receiptDialog .dlg-header, #receiptDialog .receipt-controls { display: none !important; }
+      #receiptDialog .dlg-body { padding: 0; }
+      .receipt-sheet { border: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+  <div class="erp-shell">
+    <!-- SIDEBAR NAVIGATION (ALL LEGACY MODULES + INTEGRATED SALES & CUSTOMERS) -->
+    <aside class="sidebar" id="sidebar" aria-label="ERP navigation">
+      <div class="side-brand">
+        <a class="side-brand-link" href="./index.html">
+          <span class="side-brand-mark" aria-hidden="true">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8">
+              <rect x="2" y="2" width="12" height="12"/>
+              <line x1="2" y1="9" x2="14" y2="9"/>
+              <line x1="8" y1="2" x2="8" y2="14"/>
+            </svg>
+          </span>
+          <span class="side-brand-name">SDDL</span>
+        </a>
+        <span class="side-badge">ERP v2</span>
+      </div>
+
+      <nav class="side-nav">
+        <div>
+          <div class="nav-group-label">Accounting</div>
+          <ul class="nav-list">
+            <li>
+              <button class="nav-item" type="button" data-view="overview" aria-current="page">
+                <span class="nav-item-left">
+                  <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+                  <span>Company Overview</span>
+                </span>
+              </button>
+            </li>
+            <li>
+              <button class="nav-item" type="button" data-view="project">
+                <span class="nav-item-left">
+                  <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"/></svg>
+                  <span>Projects &amp; Receipts</span>
+                </span>
+                <span class="nav-pill">3</span>
+              </button>
+            </li>
+          </ul>
+        </div>
+
+        <div>
+          <div class="nav-group-label">Operations &amp; Stock</div>
+          <ul class="nav-list">
+            <li>
+              <button class="nav-item" type="button" data-view="operations">
+                <span class="nav-item-left">
+                  <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+                  <span>Purchases, Stock &amp; Sales</span>
+                </span>
+                <span class="nav-pill new">Fixed</span>
+              </button>
+            </li>
+          </ul>
+        </div>
+
+        <div>
+          <div class="nav-group-label">People &amp; Payroll</div>
+          <ul class="nav-list">
+            <li>
+              <button class="nav-item" type="button" data-view="payroll">
+                <span class="nav-item-left">
+                  <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/><path d="M16 11h5m-2.5-2.5v5"/></svg>
+                  <span>Employees &amp; Payroll</span>
+                </span>
+                <span class="nav-pill">18</span>
+              </button>
+            </li>
+          </ul>
+        </div>
+
+        <div>
+          <div class="nav-group-label">Administration</div>
+          <ul class="nav-list">
+            <li>
+              <button class="nav-item" type="button" data-view="setup">
+                <span class="nav-item-left">
+                  <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06-2 3.46-.09-.03a1.65 1.65 0 0 0-2 .66l-.03.09h-4l-.03-.09a1.65 1.65 0 0 0-2-.66l-.09.03-2-3.46.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H4v-4h.11a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06 2-3.46.09.03a1.65 1.65 0 0 0 2-.66L9.35 3h4l.03.09a1.65 1.65 0 0 0 2 .66l.09-.03 2 3.46-.06.06a1.65 1.65 0 0 0-.33 1.82 1.65 1.65 0 0 0 1.51 1H20v4h-.11a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                  <span>Setup, RBAC &amp; Audit</span>
+                </span>
+              </button>
+            </li>
+            <li>
+              <a class="nav-item" href="./public-site.html">
+                <span class="nav-item-left">
+                  <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                  <span>Public Website Preview</span>
+                </span>
+              </a>
+            </li>
+          </ul>
+        </div>
+      </nav>
+
+      <div class="side-footer">
+        <div class="user-chip">
+          <div>
+            <strong>Ashfaque / Tanvir</strong>
+            <span>SUPER_ADMIN · Asia/Dhaka</span>
+          </div>
+          <span class="badge pos">RBAC</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN COLUMN -->
+    <div class="erp-main">
+      <!-- TOP HEADER BAR -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="menu-btn" id="menuBtn" type="button" aria-label="Open navigation menu" aria-expanded="false">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <div class="breadcrumb">SDDL / ERP / <strong id="breadcrumbActive">Company Overview</strong></div>
+        </div>
+
+        <div class="topbar-right">
+          <button class="cmd-trigger" id="cmdTrigger" type="button" aria-label="Open quick jump command palette">
+            <span>Quick jump…</span>
+            <kbd class="kbd">Ctrl K</kbd>
+          </button>
+
+          <button class="icon-btn" id="themeToggle" type="button">
+            <span class="theme-opt-dark">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+              <span>Dark</span>
+            </span>
+            <span class="theme-opt-light">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/></svg>
+              <span>Light</span>
+            </span>
+          </button>
+
+          <button class="btn-sm-primary" type="button" id="openReceiptQuickBtn">A4 Receipt Demo</button>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <!-- ==================== VIEW 1: COMPANY OVERVIEW ==================== -->
+        <section class="view-panel active" id="view-overview" aria-labelledby="ovTitle">
+          <div class="view-head">
+            <div>
+              <h1 id="ovTitle">Company Cashflow Overview</h1>
+              <p class="view-sub">Cash-basis ledger reconciling Contract Receipts, Material Sales, Supplier Payments, Project Costs &amp; Synchronized Office Salaries.</p>
+            </div>
+            <div class="filter-controls">
+              <label class="sr-only" for="periodSelect">Reporting period</label>
+              <select class="erp-select" id="periodSelect">
+                <option value="month" selected>Dec 2026 (Current Month)</option>
+                <option value="year">FY 2026 (Full Year)</option>
+                <option value="all">All Time</option>
+              </select>
+              <label class="sr-only" for="projectFilterSelect">Project filter</label>
+              <select class="erp-select" id="projectFilterSelect">
+                <option value="all">All Active Projects</option>
+                <option value="PR-0000014">PR-0000014 · Dhanmondi 27</option>
+                <option value="PR-0000019">PR-0000019 · Bashundhara I</option>
+                <option value="PR-0000022">PR-0000022 · Gazipur Bay 4</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- 6 High-Signal KPI Cards -->
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-label"><span>Client Receipts</span><span>CONTRACT</span></div>
+              <div class="kpi-value pos" id="kpiClient">৳ 1,12,00,000</div>
+              <div class="kpi-note">ProjectPayment inflows</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label"><span>Material Sales</span><span class="badge pos">INTEGRATED</span></div>
+              <div class="kpi-value pos" id="kpiSales">৳ 14,60,000</div>
+              <div class="kpi-note">SalePayment inflows (legacy fix)</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label"><span>Project Expenses</span><span>SITE</span></div>
+              <div class="kpi-value" id="kpiProjExp">৳ 38,45,000</div>
+              <div class="kpi-note">Direct site vouchers</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label"><span>Supplier Payments</span><span>VENDORS</span></div>
+              <div class="kpi-value" id="kpiSupPay">৳ 41,20,000</div>
+              <div class="kpi-note">Against PUR invoices</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label"><span>Office &amp; Salaries</span><span>1:1 SYNCED</span></div>
+              <div class="kpi-value" id="kpiOffice">৳ 18,92,500</div>
+              <div class="kpi-note">Includes all HR payroll once</div>
+            </div>
+            <div class="kpi-card emphasis">
+              <div class="kpi-label"><span>Net Cash Position</span><span>BDT</span></div>
+              <div class="kpi-value pos" id="kpiNet">৳ 28,02,500</div>
+              <div class="kpi-note" id="kpiPaidOutNote">Total Paid Out: ৳ 98,57,500</div>
+            </div>
+          </div>
+
+          <!-- Cashflow Visual + Office Breakdown -->
+          <div class="split-2">
+            <div class="panel">
+              <div class="panel-head">
+                <h2>6-Month Cash Inflow vs. Outflow (BDT Lakh)</h2>
+                <span class="panel-meta">PURE INLINE SVG · ZERO CHART BLOAT</span>
+              </div>
+              <div class="chart-wrap">
+                <div class="chart-legend">
+                  <span><i class="legend-dot" style="background:var(--positive);"></i>Total Inflow (Clients + Sales)</span>
+                  <span><i class="legend-dot" style="background:var(--accent);"></i>Total Paid Out</span>
+                </div>
+                <svg viewBox="0 0 600 185" width="100%" height="185" role="img" aria-label="Bar chart showing monthly cash inflow versus outflow from July to December 2026">
+                  <!-- Horizontal guidelines -->
+                  <g stroke="var(--border-hairline)" stroke-width="1">
+                    <line x1="36" y1="20" x2="588" y2="20"/>
+                    <line x1="36" y1="62" x2="588" y2="62"/>
+                    <line x1="36" y1="104" x2="588" y2="104"/>
+                    <line x1="36" y1="146" x2="588" y2="146"/>
+                  </g>
+                  <g fill="var(--ink-muted)" font-family="IBM Plex Mono, monospace" font-size="10">
+                    <text x="0" y="23">150L</text>
+                    <text x="0" y="65">100L</text>
+                    <text x="6" y="107">50L</text>
+                    <text x="18" y="149">0</text>
+                  </g>
+                  <!-- Monthly grouped bars -->
+                  <g font-family="IBM Plex Mono, monospace" font-size="10" fill="var(--ink-muted)" text-anchor="middle">
+                    <!-- Jul -->
+                    <rect x="64" y="68" width="22" height="78" fill="var(--positive)"><title>Jul Inflow: 92L</title></rect>
+                    <rect x="90" y="84" width="22" height="62" fill="var(--accent)"><title>Jul Outflow: 74L</title></rect>
+                    <text x="88" y="168">JUL</text>
+                    <!-- Aug -->
+                    <rect x="154" y="54" width="22" height="92" fill="var(--positive)"><title>Aug Inflow: 109L</title></rect>
+                    <rect x="180" y="72" width="22" height="74" fill="var(--accent)"><title>Aug Outflow: 88L</title></rect>
+                    <text x="178" y="168">AUG</text>
+                    <!-- Sep -->
+                    <rect x="244" y="78" width="22" height="68" fill="var(--positive)"><title>Sep Inflow: 81L</title></rect>
+                    <rect x="270" y="66" width="22" height="80" fill="var(--accent)"><title>Sep Outflow: 95L</title></rect>
+                    <text x="268" y="168">SEP</text>
+                    <!-- Oct -->
+                    <rect x="334" y="42" width="22" height="104" fill="var(--positive)"><title>Oct Inflow: 124L</title></rect>
+                    <rect x="360" y="64" width="22" height="82" fill="var(--accent)"><title>Oct Outflow: 98L</title></rect>
+                    <text x="358" y="168">OCT</text>
+                    <!-- Nov -->
+                    <rect x="424" y="48" width="22" height="98" fill="var(--positive)"><title>Nov Inflow: 116L</title></rect>
+                    <rect x="450" y="76" width="22" height="70" fill="var(--accent)"><title>Nov Outflow: 83L</title></rect>
+                    <text x="448" y="168">NOV</text>
+                    <!-- Dec -->
+                    <rect x="514" y="38" width="22" height="108" fill="var(--positive)"><title>Dec Inflow: 126.6L</title></rect>
+                    <rect x="540" y="63" width="22" height="83" fill="var(--accent)"><title>Dec Outflow: 98.6L</title></rect>
+                    <text x="538" y="168">DEC</text>
+                  </g>
+                </svg>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <h2>Office-Wise Expense (Incl. Salaries)</h2>
+                <span class="panel-meta">NO DOUBLE COUNTING</span>
+              </div>
+              <div class="table-scroll">
+                <table class="ledger">
+                  <thead>
+                    <tr>
+                      <th>Office Location</th>
+                      <th class="num">Overhead</th>
+                      <th class="num">Synced Salary</th>
+                      <th class="num">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><strong>Dhanmondi Head Office</strong></td>
+                      <td class="num">৳ 3,42,500</td>
+                      <td class="num">৳ 8,60,000</td>
+                      <td class="num"><strong>৳ 12,02,500</strong></td>
+                    </tr>
+                    <tr>
+                      <td><strong>Gazipur Site Office</strong></td>
+                      <td class="num">৳ 1,18,000</td>
+                      <td class="num">৳ 4,12,000</td>
+                      <td class="num"><strong>৳ 5,30,000</strong></td>
+                    </tr>
+                    <tr>
+                      <td><strong>Chattogram Regional</strong></td>
+                      <td class="num">৳ 40,000</td>
+                      <td class="num">৳ 1,20,000</td>
+                      <td class="num"><strong>৳ 1,60,000</strong></td>
+                    </tr>
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <td>Company Total</td>
+                      <td class="num">৳ 5,00,500</td>
+                      <td class="num">৳ 13,92,000</td>
+                      <td class="num">৳ 18,92,500</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Project-Wise P&L Table -->
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Project-Wise Summary (Click Any Row for Project Detail &amp; Receipts)</h2>
+              <span class="panel-meta">SINGLE SQL CTE · ZERO N+1 QUERIES</span>
+            </div>
+            <div class="table-scroll">
+              <table class="ledger">
+                <thead>
+                  <tr>
+                    <th>Code</th>
+                    <th>Project Name</th>
+                    <th>Kind</th>
+                    <th class="num">Contract Budget</th>
+                    <th class="num">Received</th>
+                    <th class="num">Project Cost</th>
+                    <th class="num">Profit So Far</th>
+                    <th class="num">Due (All-Time)</th>
+                  </tr>
+                </thead>
+                <tbody id="projectSummaryBody">
+                  <tr class="clickable" data-open-project="PR-0000014">
+                    <td class="mono">PR-0000014</td>
+                    <td><strong>Dhanmondi 27 Terracotta Block</strong></td>
+                    <td><span class="badge accent">Project-wise</span></td>
+                    <td class="num">৳ 2,40,00,000</td>
+                    <td class="num pos">৳ 1,85,00,000</td>
+                    <td class="num">৳ 1,52,40,000</td>
+                    <td class="num pos">৳ 32,60,000</td>
+                    <td class="num">৳ 55,00,000</td>
+                  </tr>
+                  <tr class="clickable" data-open-project="PR-0000019">
+                    <td class="mono">PR-0000019</td>
+                    <td><strong>Block I Courtyard Residence</strong></td>
+                    <td><span class="badge accent">Project-wise</span></td>
+                    <td class="num">৳ 1,65,00,000</td>
+                    <td class="num pos">৳ 1,42,00,000</td>
+                    <td class="num">৳ 1,18,75,000</td>
+                    <td class="num pos">৳ 23,25,000</td>
+                    <td class="num">৳ 23,00,000</td>
+                  </tr>
+                  <tr class="clickable" data-open-project="PR-0000022">
+                    <td class="mono">PR-0000022</td>
+                    <td><strong>Gazipur North-Light Bay 4</strong></td>
+                    <td><span class="badge">Direct</span></td>
+                    <td class="num">৳ 1,10,00,000</td>
+                    <td class="num pos">৳ 91,50,000</td>
+                    <td class="num">৳ 84,20,000</td>
+                    <td class="num pos">৳ 7,30,000</td>
+                    <td class="num">৳ 18,50,000</td>
+                  </tr>
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td colspan="3">Totals (3 Active Projects)</td>
+                    <td class="num">৳ 5,15,00,000</td>
+                    <td class="num pos">৳ 4,18,50,000</td>
+                    <td class="num">৳ 3,55,35,000</td>
+                    <td class="num pos">৳ 63,15,000</td>
+                    <td class="num">৳ 96,50,000</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== VIEW 2: PROJECT DETAIL + MONEY RECEIPTS ==================== -->
+        <section class="view-panel" id="view-project" aria-labelledby="projTitle">
+          <div class="view-head">
+            <div>
+              <h1 id="projTitle">PR-0000014 · Dhanmondi 27 Terracotta Block</h1>
+              <p class="view-sub">Kind: <strong>Project-wise</strong> (Leaf expense categories enforced) · Authorized: Engr. Kamrul Hasan (+880 1712-442190)</p>
+            </div>
+            <div class="filter-controls">
+              <button class="action-link" type="button" data-view-jump="overview">← Back to Overview</button>
+              <button class="btn-sm-primary" type="button" id="projPrintLatestBtn">Print Latest A4 Receipt</button>
+            </div>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi-card"><div class="kpi-label"><span>Contract Budget</span></div><div class="kpi-value">৳ 2,40,00,000</div></div>
+            <div class="kpi-card"><div class="kpi-label"><span>Client Received</span></div><div class="kpi-value pos">৳ 1,85,00,000</div></div>
+            <div class="kpi-card"><div class="kpi-label"><span>Due From Client</span></div><div class="kpi-value">৳ 55,00,000</div></div>
+            <div class="kpi-card"><div class="kpi-label"><span>Total Project Cost</span></div><div class="kpi-value">৳ 1,52,40,000</div><div class="kpi-note">Expenses + Purchases + Site Payroll</div></div>
+            <div class="kpi-card emphasis"><div class="kpi-label"><span>Profit So Far</span></div><div class="kpi-value pos">৳ 32,60,000</div></div>
+            <div class="kpi-card emphasis-accent"><div class="kpi-label"><span>Profit When Fully Paid</span></div><div class="kpi-value">৳ 87,60,000</div></div>
+          </div>
+
+          <div class="split-2">
+            <div class="panel">
+              <div class="panel-head">
+                <h2>Client Payments &amp; Printable Money Receipts</h2>
+                <span class="panel-meta">CUMULATIVE HISTORY TRACKED</span>
+              </div>
+              <div class="table-scroll">
+                <table class="ledger">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Type</th>
+                      <th>Method</th>
+                      <th>Signatory</th>
+                      <th class="num">Amount</th>
+                      <th class="num">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td class="mono">2026-12-22</td>
+                      <td><span class="badge pos">Running</span></td>
+                      <td>BEFTN · BRAC Bank</td>
+                      <td>Md. Ashfaque Rahman</td>
+                      <td class="num pos"><strong>৳ 45,00,000</strong></td>
+                      <td class="num"><button class="action-link print-rcpt-btn" type="button" data-rcpt-idx="0">Print A4 Receipt</button></td>
+                    </tr>
+                    <tr>
+                      <td class="mono">2026-10-14</td>
+                      <td><span class="badge pos">Running</span></td>
+                      <td>Cheque #482910</td>
+                      <td>Md. Ashfaque Rahman</td>
+                      <td class="num pos"><strong>৳ 65,00,000</strong></td>
+                      <td class="num"><button class="action-link print-rcpt-btn" type="button" data-rcpt-idx="1">Print A4 Receipt</button></td>
+                    </tr>
+                    <tr>
+                      <td class="mono">2026-07-05</td>
+                      <td><span class="badge accent">Advance</span></td>
+                      <td>RTGS · City Bank</td>
+                      <td>Engr. Tanvir Ahmed</td>
+                      <td class="num pos"><strong>৳ 75,00,000</strong></td>
+                      <td class="num"><button class="action-link print-rcpt-btn" type="button" data-rcpt-idx="2">Print A4 Receipt</button></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <h2>Cost Breakdown (2-Level Leaf Categories)</h2>
+                <span class="panel-meta">PROJECT-WISE TREE</span>
+              </div>
+              <div class="table-scroll">
+                <table class="ledger">
+                  <thead>
+                    <tr>
+                      <th>Category Path</th>
+                      <th class="num">Spent</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr><td>Structure → <strong>MS Rod / Rebar</strong></td><td class="num">৳ 54,80,000</td></tr>
+                    <tr><td>Structure → <strong>Ready-Mix &amp; Cement</strong></td><td class="num">৳ 41,20,000</td></tr>
+                    <tr><td>Envelope → <strong>Kiln Terracotta Brick</strong></td><td class="num">৳ 24,10,000</td></tr>
+                    <tr><td>MEP → <strong>Electrical &amp; Plumbing</strong></td><td class="num">৳ 18,90,000</td></tr>
+                    <tr><td>HR → <strong>Site Staff Salaries (Snapshotted)</strong></td><td class="num">৳ 13,40,000</td></tr>
+                  </tbody>
+                  <tfoot>
+                    <tr><td>Total Project Cost</td><td class="num">৳ 1,52,40,000</td></tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== VIEW 3: PURCHASES, WEIGHTED-AVG STOCK & SALES ==================== -->
+        <section class="view-panel" id="view-operations" aria-labelledby="opsTitle">
+          <div class="view-head">
+            <div>
+              <h1 id="opsTitle">Purchases, Weighted-Avg Stock &amp; Integrated Sales</h1>
+              <p class="view-sub">Atomic transactional stock enforcement: <code>tracks_stock</code> validated on Sales and <code>delete_blocker</code> enforced on Purchases.</p>
+            </div>
+            <div class="filter-controls">
+              <span class="badge pos">Customers &amp; Sales Now Wired to Cashflow</span>
+            </div>
+          </div>
+
+          <div class="alert-banner" id="stockGuardBanner" role="alert">
+            <span id="stockGuardMsg"></span>
+            <button class="action-link" type="button" id="dismissGuardBtn">Dismiss</button>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Material Stock Ledger (Weighted Average Valuation)</h2>
+              <span class="panel-meta">ON-HAND = SUM(PURCHASED) − SUM(SOLD)</span>
+            </div>
+            <div class="table-scroll">
+              <table class="ledger">
+                <thead>
+                  <tr>
+                    <th>Material</th>
+                    <th>Unit</th>
+                    <th class="num">Purchased</th>
+                    <th class="num">Sold / Issued</th>
+                    <th class="num">On-Hand</th>
+                    <th class="num">Weighted Avg Rate</th>
+                    <th class="num">Stock Value</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>BSRM Xtreme 500W Rod (16mm)</strong></td>
+                    <td class="mono">MT</td>
+                    <td class="num">48.500</td>
+                    <td class="num">12.000</td>
+                    <td class="num pos"><strong>36.500</strong></td>
+                    <td class="num">৳ 94,200.00</td>
+                    <td class="num"><strong>৳ 34,38,300</strong></td>
+                  </tr>
+                  <tr>
+                    <td><strong>Shah Cement Special (50kg)</strong></td>
+                    <td class="mono">Bag</td>
+                    <td class="num">3,200.000</td>
+                    <td class="num">650.000</td>
+                    <td class="num pos"><strong>2,550.000</strong></td>
+                    <td class="num">৳ 545.00</td>
+                    <td class="num"><strong>৳ 13,89,750</strong></td>
+                  </tr>
+                  <tr>
+                    <td><strong>Sylhet Coarse Sand (FM 2.5)</strong></td>
+                    <td class="mono">CFT</td>
+                    <td class="num">18,000.000</td>
+                    <td class="num">4,500.000</td>
+                    <td class="num pos"><strong>13,500.000</strong></td>
+                    <td class="num">৳ 68.50</td>
+                    <td class="num"><strong>৳ 9,24,750</strong></td>
+                  </tr>
+                  <tr>
+                    <td><strong>Machine-Made Perforated Terracotta Brick</strong></td>
+                    <td class="mono">Pcs</td>
+                    <td class="num">65,000.000</td>
+                    <td class="num">62,000.000</td>
+                    <td class="num"><span class="badge warn">3,000.000 Low</span></td>
+                    <td class="num">৳ 18.20</td>
+                    <td class="num"><strong>৳ 54,600</strong></td>
+                  </tr>
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td colspan="6">Total Inventory Valuation (Weighted Average)</td>
+                    <td class="num">৳ 58,07,400</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+
+          <div class="split-2">
+            <div class="panel">
+              <div class="panel-head">
+                <h2>Recent Purchases (Protected Delete Demo)</h2>
+                <span class="panel-meta">PUR-YYYY-MM-XXXXXX</span>
+              </div>
+              <div class="table-scroll">
+                <table class="ledger">
+                  <thead>
+                    <tr>
+                      <th>Invoice</th>
+                      <th>Supplier</th>
+                      <th>Scope</th>
+                      <th class="num">Amount</th>
+                      <th class="num">Guard</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td class="mono">PUR-2026-12-000184</td>
+                      <td>Apex Steel Traders</td>
+                      <td><span class="badge">General Stock</span></td>
+                      <td class="num">৳ 28,26,000</td>
+                      <td class="num"><button class="action-link danger test-delete-guard" type="button" data-inv="PUR-2026-12-000184" data-mat="BSRM Xtreme 500W Rod">Delete</button></td>
+                    </tr>
+                    <tr>
+                      <td class="mono">PUR-2026-12-000181</td>
+                      <td>Padma Brick Kilns</td>
+                      <td><span class="badge accent">PR-0000014</span></td>
+                      <td class="num">৳ 11,83,000</td>
+                      <td class="num"><button class="action-link danger test-delete-guard" type="button" data-inv="PUR-2026-12-000181" data-mat="Perforated Terracotta Brick">Delete</button></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <h2>Material Sales &amp; Customers</h2>
+                <span class="panel-meta">TRACKS_STOCK ENFORCED</span>
+              </div>
+              <div class="table-scroll">
+                <table class="ledger">
+                  <thead>
+                    <tr>
+                      <th>Ref</th>
+                      <th>Customer</th>
+                      <th>Category</th>
+                      <th class="num">Net</th>
+                      <th class="num">Due</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td class="mono">SAL-2026-041</td>
+                      <td>Meghna Builders Ltd.</td>
+                      <td><span class="badge pos">Stock Sale</span></td>
+                      <td class="num">৳ 11,40,000</td>
+                      <td class="num pos">৳ 0</td>
+                    </tr>
+                    <tr>
+                      <td class="mono">SAL-2026-039</td>
+                      <td>Karim Associates</td>
+                      <td><span class="badge pos">Stock Sale</span></td>
+                      <td class="num">৳ 5,20,000</td>
+                      <td class="num neg">৳ 2,00,000</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== VIEW 4: HR & DAILY-PRORATED PAYROLL ==================== -->
+        <section class="view-panel" id="view-payroll" aria-labelledby="hrTitle">
+          <div class="view-head">
+            <div>
+              <h1 id="hrTitle">HR &amp; Daily-Prorated Payroll Ledger</h1>
+              <p class="view-sub">Exact daily proration with mid-month salary revisions, multi-day/half-day absences, adjustments, advances &amp; 1:1 <code>OfficeExpense</code> sync.</p>
+            </div>
+            <div class="filter-controls">
+              <label class="sr-only" for="empSelect">Select employee</label>
+              <select class="erp-select" id="empSelect">
+                <option value="mahmud">Engr. Mahmudul Hasan · Site Engineer (Project: PR-0000014)</option>
+                <option value="farhana">Farhana Yasmin · Senior Accountant (Office: Dhanmondi HQ)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-label"><span>Assignment (XOR)</span></div>
+              <div class="kpi-value" id="hrAssign" style="font-size:15px;">Project · PR-0000014</div>
+              <div class="kpi-note" id="hrJoined">Joined 2026-09-01 · Active</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label"><span>Total Earned</span></div>
+              <div class="kpi-value" id="hrEarned">৳ 2,23,387</div>
+              <div class="kpi-note">Daily prorated (decimal.js)</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label"><span>Absences &amp; Deductions</span></div>
+              <div class="kpi-value neg" id="hrDeduct">− ৳ 5,839</div>
+              <div class="kpi-note" id="hrDeductNote">1.5 unpaid days + ৳ 3,000 fine</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label"><span>Bonuses</span></div>
+              <div class="kpi-value pos" id="hrBonus">+ ৳ 8,000</div>
+              <div class="kpi-note">Site milestone bonus</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label"><span>Paid + Advances</span></div>
+              <div class="kpi-value" id="hrPaid">৳ 1,85,000</div>
+              <div class="kpi-note" id="hrPaidNote">Salary ৳ 1,70,000 · Adv ৳ 15,000</div>
+            </div>
+            <div class="kpi-card emphasis">
+              <div class="kpi-label"><span>Net Balance</span><span class="badge pos" id="hrBalTag">PAYABLE</span></div>
+              <div class="kpi-value pos" id="hrBalance">৳ 40,548</div>
+              <div class="kpi-note">Snapshotted monthly rollup</div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Month-by-Month Prorated Ledger</h2>
+              <span class="panel-meta">MID-MONTH RAISE HANDLED EXACTLY</span>
+            </div>
+            <div class="table-scroll">
+              <table class="ledger">
+                <thead>
+                  <tr>
+                    <th>Month</th>
+                    <th>Rate Basis</th>
+                    <th class="num">Earned</th>
+                    <th class="num">Unpaid Absence</th>
+                    <th class="num">Adjustments</th>
+                    <th class="num">Paid / Adv</th>
+                    <th class="num">Month Net</th>
+                  </tr>
+                </thead>
+                <tbody id="payrollMonthBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== VIEW 5: SETUP, RBAC & AUDIT ==================== -->
+        <section class="view-panel" id="view-setup" aria-labelledby="setupTitle">
+          <div class="view-head">
+            <div>
+              <h1 id="setupTitle">Setup Masters, RBAC Matrix &amp; Audit Trail</h1>
+              <p class="view-sub">Replaces legacy flat <code>@login_required</code> with 6 scoped roles, DB-persisted letterhead settings, and full financial mutation logs.</p>
+            </div>
+          </div>
+
+          <div class="setup-grid">
+            <div class="setup-card"><strong>Project Categories</strong><span>Residential, Commercial, Industrial, Turnkey</span><span class="mono">4 active records</span></div>
+            <div class="setup-card"><strong>Expense Categories (2-Level)</strong><span>Scoped by Direct vs Project-wise leaf rules</span><span class="mono">24 nodes (6 parents)</span></div>
+            <div class="setup-card"><strong>Sale Categories (Fixed)</strong><span>Enforces <code>tracks_stock</code> on inventory sales</span><span class="mono">3 categories</span></div>
+            <div class="setup-card"><strong>Materials &amp; Units</strong><span>Rod, Cement, Sand, Brick, Stone, Shuttering</span><span class="mono">38 active SKUs</span></div>
+            <div class="setup-card"><strong>Offices &amp; Signatories</strong><span>Head/Site offices + authorized receipt signers</span><span class="mono">3 offices · 4 signers</span></div>
+            <div class="setup-card"><strong>Company &amp; Receipt Settings</strong><span>DB-persisted letterhead margins &amp; SDDL logo</span><span class="mono">Top 18mm · Bot 16mm</span></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Recent Financial &amp; Payroll Audit Log</h2>
+              <span class="panel-meta">IMMUTABLE APPEND-ONLY LEDGER</span>
+            </div>
+            <div class="table-scroll">
+              <table class="ledger">
+                <thead>
+                  <tr>
+                    <th>Timestamp (BST)</th>
+                    <th>Actor</th>
+                    <th>Role</th>
+                    <th>Action</th>
+                    <th>Entity</th>
+                    <th>Summary</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="mono">2026-12-31 09:14</td>
+                    <td>Farhana Yasmin</td>
+                    <td><span class="badge">accountant</span></td>
+                    <td><span class="badge pos">CREATE</span></td>
+                    <td class="mono">ProjectPayment #88</td>
+                    <td>Recorded ৳ 45,00,000 running payment for PR-0000014</td>
+                  </tr>
+                  <tr>
+                    <td class="mono">2026-12-30 17:42</td>
+                    <td>Ashfaque Ninad</td>
+                    <td><span class="badge accent">super_admin</span></td>
+                    <td><span class="badge pos">SYNC</span></td>
+                    <td class="mono">SalaryPayment #209</td>
+                    <td>Paid ৳ 45,000 to Engr. Mahmudul → Auto-synced OfficeExpense #OE-209</td>
+                  </tr>
+                  <tr>
+                    <td class="mono">2026-12-30 15:08</td>
+                    <td>Engr. Kamrul</td>
+                    <td><span class="badge">project_manager</span></td>
+                    <td><span class="badge neg">BLOCKED</span></td>
+                    <td class="mono">Purchase #184</td>
+                    <td>Delete blocked by stock guard: 12.000 MT BSRM Rod already sold</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- ==================== NATIVE MODAL: PRINTABLE A4 BDT MONEY RECEIPT ==================== -->
+  <dialog id="receiptDialog" closedby="any" aria-labelledby="receiptDlgTitle">
+    <div class="dlg-header">
+      <h1 id="receiptDlgTitle">Printable A4 Money Receipt (Bangladesh Taka)</h1>
+      <div style="display:flex;gap:8px;">
+        <button class="btn-sm-primary" type="button" id="triggerPrintBtn">Print A4</button>
+        <form method="dialog">
+          <button class="icon-btn" type="submit">Close (Esc)</button>
+        </form>
+      </div>
+    </div>
+    <div class="dlg-body">
+      <div class="receipt-controls">
+        <span>DB-Persisted Letterhead Spacing (for pre-printed stationery):</span>
+        <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;">
+          <label>Top: <input id="rcptTopMm" type="range" min="8" max="42" value="18" style="vertical-align:middle;accent-color:var(--accent);"> <span id="rcptTopLbl">18mm</span></label>
+          <label>Bottom: <input id="rcptBotMm" type="range" min="8" max="36" value="16" style="vertical-align:middle;accent-color:var(--accent);"> <span id="rcptBotLbl">16mm</span></label>
+        </div>
+      </div>
+
+      <article class="receipt-sheet" id="receiptSheet">
+        <div class="rcpt-letterhead">
+          <div>
+            <strong style="font-family:var(--font-display);font-size:20px;letter-spacing:0.06em;display:block;">Sahil Design &amp; Development Limited</strong>
+            <span style="font-size:11.5px;color:#3D4E48;">SDDL · House 14, Road 27, Dhanmondi, Dhaka, Bangladesh</span>
+          </div>
+          <div class="mono" style="text-align:right;font-size:11.5px;">
+            <div><strong>Receipt No:</strong> <span id="rcptNo">MR-2026-0088</span></div>
+            <div><strong>Date:</strong> <span id="rcptDate">22 Dec 2026</span></div>
+          </div>
+        </div>
+
+        <div style="text-align:center;">
+          <div class="rcpt-title">Money Receipt</div>
+        </div>
+
+        <table class="rcpt-grid">
+          <tr><td>Project</td><td id="rcptProject"><strong>PR-0000014</strong> — Dhanmondi 27 Terracotta Block</td></tr>
+          <tr><td>Payment Type</td><td id="rcptType">Running Bill</td></tr>
+          <tr><td>Payment Method</td><td id="rcptMethod">BEFTN · BRAC Bank</td></tr>
+          <tr><td>Amount Received</td><td class="mono" style="font-size:16px;font-weight:700;" id="rcptAmount">৳ 45,00,000.00</td></tr>
+          <tr><td>Cumulative Received (Up to This Receipt)</td><td class="mono" id="rcptCumulative">৳ 1,85,00,000.00</td></tr>
+          <tr><td>Contract Budget / Remaining Due</td><td class="mono" id="rcptRemaining">Budget ৳ 2,40,00,000.00 · Due ৳ 55,00,000.00</td></tr>
+        </table>
+
+        <div class="rcpt-words">
+          <strong>Amount in Words:</strong> <span id="rcptWords">Taka Forty-Five Lakh Only</span>
+        </div>
+
+        <div class="rcpt-sigs">
+          <div class="rcpt-sig-line">
+            <strong>Client / Depositor Signature</strong><br>
+            <span style="color:#484E49;">Acknowledged with thanks</span>
+          </div>
+          <div class="rcpt-sig-line" style="text-align:right;">
+            <strong id="rcptSigner">Md. Ashfaque Rahman</strong><br>
+            <span id="rcptSignerDesig" style="color:#484E49;">Managing Director, SDDL</span>
+          </div>
+        </div>
+      </article>
+    </div>
+  </dialog>
+
+  <!-- ==================== NATIVE MODAL: CTRL+K COMMAND PALETTE ==================== -->
+  <dialog id="cmdDialog" closedby="any" aria-labelledby="cmdTitle">
+    <h1 id="cmdTitle" class="sr-only">Quick Jump Command Palette</h1>
+    <input class="cmd-input" id="cmdInput" type="search" placeholder="Jump to ERP module, project, or action…" autofocus>
+    <ul class="cmd-list" id="cmdList">
+      <li><button type="button" data-cmd="view:overview"><span>Company Cashflow Overview</span><span class="mono">Ledger</span></button></li>
+      <li><button type="button" data-cmd="view:project"><span>PR-0000014 · Dhanmondi 27 Terracotta Block</span><span class="mono">Project</span></button></li>
+      <li><button type="button" data-cmd="view:operations"><span>Purchases, Weighted-Avg Stock &amp; Sales</span><span class="mono">Inventory</span></button></li>
+      <li><button type="button" data-cmd="view:payroll"><span>HR &amp; Daily-Prorated Payroll Ledger</span><span class="mono">HR</span></button></li>
+      <li><button type="button" data-cmd="view:setup"><span>Setup Masters, RBAC &amp; Audit Log</span><span class="mono">Admin</span></button></li>
+      <li><button type="button" data-cmd="action:receipt"><span>Open Printable A4 BDT Money Receipt</span><span class="mono">Print</span></button></li>
+      <li><button type="button" data-cmd="link:./public-site.html"><span>Switch to SDDL Public Architectural Site</span><span class="mono">Public</span></button></li>
+    </ul>
+  </dialog>
+
+  <script>
+    // ---------- 1. Bangladesh Taka Formatting & Lakh/Crore Words Engine ----------
+    function formatBDT(n) {
+      return '৳ ' + Math.round(n).toLocaleString('en-IN');
+    }
+
+    function takaInWords(amount) {
+      const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten',
+        'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+      const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+
+      const twoDigits = (n) => {
+        if (n === 0) return '';
+        if (n < 20) return ones[n];
+        return tens[Math.floor(n / 10)] + (n % 10 ? '-' + ones[n % 10] : '');
+      };
+
+      const n = Math.floor(Math.abs(amount));
+      if (n === 0) return 'Taka Zero Only';
+
+      const parts = [];
+      const crore = Math.floor(n / 10000000);
+      const lakh = Math.floor((n % 10000000) / 100000);
+      const thousand = Math.floor((n % 100000) / 1000);
+      const hundred = Math.floor((n % 1000) / 100);
+      const rem = n % 100;
+
+      if (crore) parts.push(`${crore < 100 ? twoDigits(crore) : crore} Crore`);
+      if (lakh) parts.push(`${twoDigits(lakh)} Lakh`);
+      if (thousand) parts.push(`${twoDigits(thousand)} Thousand`);
+      if (hundred) parts.push(`${ones[hundred]} Hundred`);
+      if (rem) parts.push(twoDigits(rem));
+
+      return `Taka ${parts.join(' ')} Only`;
+    }
+
+    // ---------- 2. View Navigation & Mobile Drawer ----------
+    const viewTitles = {
+      overview: 'Company Overview',
+      project: 'Projects / PR-0000014',
+      operations: 'Purchases, Stock & Sales',
+      payroll: 'HR & Daily Payroll',
+      setup: 'Setup, RBAC & Audit'
+    };
+
+    const sidebar = document.getElementById('sidebar');
+    const backdrop = document.getElementById('sidebarBackdrop');
+    const menuBtn = document.getElementById('menuBtn');
+
+    function closeDrawer() {
+      sidebar.classList.remove('open');
+      backdrop.classList.remove('open');
+      menuBtn.setAttribute('aria-expanded', 'false');
+    }
+
+    menuBtn.addEventListener('click', () => {
+      const open = !sidebar.classList.contains('open');
+      sidebar.classList.toggle('open', open);
+      backdrop.classList.toggle('open', open);
+      menuBtn.setAttribute('aria-expanded', String(open));
+    });
+    backdrop.addEventListener('click', closeDrawer);
+
+    function switchView(viewId) {
+      document.querySelectorAll('.view-panel').forEach((p) => p.classList.toggle('active', p.id === `view-${viewId}`));
+      document.querySelectorAll('.nav-item[data-view]').forEach((btn) => {
+        if (btn.dataset.view === viewId) btn.setAttribute('aria-current', 'page');
+        else btn.removeAttribute('aria-current');
+      });
+      document.getElementById('breadcrumbActive').textContent = viewTitles[viewId] || viewId;
+      closeDrawer();
+      window.scrollTo({ top: 0 });
+    }
+
+    document.querySelectorAll('.nav-item[data-view]').forEach((btn) => {
+      btn.addEventListener('click', () => switchView(btn.dataset.view));
+    });
+    document.querySelectorAll('[data-view-jump]').forEach((btn) => {
+      btn.addEventListener('click', () => switchView(btn.dataset.viewJump));
+    });
+    document.querySelectorAll('[data-open-project]').forEach((row) => {
+      row.addEventListener('click', () => switchView('project'));
+    });
+
+    // ---------- 3. Live Overview Period & Project Filter ----------
+    const overviewDatasets = {
+      month: { client: 11200000, sales: 1460000, projExp: 3845000, supPay: 4120000, office: 1892500 },
+      year:  { client: 41850000, sales: 3420000, projExp: 14820000, supPay: 13640000, office: 7595500 },
+      all:   { client: 68400000, sales: 5180000, projExp: 23900000, supPay: 22850000, office: 12140000 }
+    };
+
+    const projectMultipliers = {
+      all: 1,
+      'PR-0000014': 0.45,
+      'PR-0000019': 0.34,
+      'PR-0000022': 0.21
+    };
+
+    function refreshOverview() {
+      const period = document.getElementById('periodSelect').value;
+      const proj = document.getElementById('projectFilterSelect').value;
+      const base = overviewDatasets[period];
+      const m = projectMultipliers[proj];
+
+      const client = Math.round(base.client * m);
+      const sales = proj === 'all' ? base.sales : Math.round(base.sales * m * 0.5);
+      const projExp = Math.round(base.projExp * m);
+      const supPay = Math.round(base.supPay * m);
+      const office = proj === 'all' ? base.office : Math.round(base.office * m * 0.65);
+      const paidOut = projExp + supPay + office;
+      const net = client + sales - paidOut;
+
+      document.getElementById('kpiClient').textContent = formatBDT(client);
+      document.getElementById('kpiSales').textContent = formatBDT(sales);
+      document.getElementById('kpiProjExp').textContent = formatBDT(projExp);
+      document.getElementById('kpiSupPay').textContent = formatBDT(supPay);
+      document.getElementById('kpiOffice').textContent = formatBDT(office);
+      const netEl = document.getElementById('kpiNet');
+      netEl.textContent = formatBDT(net);
+      netEl.className = 'kpi-value ' + (net >= 0 ? 'pos' : 'neg');
+      document.getElementById('kpiPaidOutNote').textContent = `Total Paid Out: ${formatBDT(paidOut)}`;
+    }
+
+    document.getElementById('periodSelect').addEventListener('change', refreshOverview);
+    document.getElementById('projectFilterSelect').addEventListener('change', refreshOverview);
+
+    // ---------- 4. Printable A4 Money Receipt Dialog ----------
+    const receipts = [
+      { no: 'MR-2026-0088', date: '22 Dec 2026', type: 'Running Bill', method: 'BEFTN · BRAC Bank', amount: 4500000, cumulative: 18500000, budget: 24000000, signer: 'Md. Ashfaque Rahman', desig: 'Managing Director, SDDL' },
+      { no: 'MR-2026-0071', date: '14 Oct 2026', type: 'Running Bill', method: 'Cheque #482910', amount: 6500000, cumulative: 14000000, budget: 24000000, signer: 'Md. Ashfaque Rahman', desig: 'Managing Director, SDDL' },
+      { no: 'MR-2026-0052', date: '05 Jul 2026', type: 'Advance Mobilization', method: 'RTGS · City Bank', amount: 7500000, cumulative: 7500000, budget: 24000000, signer: 'Engr. Tanvir Ahmed', desig: 'Director (Operations), SDDL' }
+    ];
+
+    const receiptDialog = document.getElementById('receiptDialog');
+    function openReceipt(idx) {
+      const r = receipts[idx] || receipts[0];
+      document.getElementById('rcptNo').textContent = r.no;
+      document.getElementById('rcptDate').textContent = r.date;
+      document.getElementById('rcptType').textContent = r.type;
+      document.getElementById('rcptMethod').textContent = r.method;
+      document.getElementById('rcptAmount').textContent = `${formatBDT(r.amount)}.00`;
+      document.getElementById('rcptCumulative').textContent = `${formatBDT(r.cumulative)}.00`;
+      document.getElementById('rcptRemaining').textContent = `Budget ${formatBDT(r.budget)}.00 · Due ${formatBDT(r.budget - r.cumulative)}.00`;
+      document.getElementById('rcptWords').textContent = takaInWords(r.amount);
+      document.getElementById('rcptSigner').textContent = r.signer;
+      document.getElementById('rcptSignerDesig').textContent = r.desig;
+      receiptDialog.showModal();
+    }
+
+    document.querySelectorAll('.print-rcpt-btn').forEach((btn) => {
+      btn.addEventListener('click', () => openReceipt(Number(btn.dataset.rcptIdx)));
+    });
+    document.getElementById('openReceiptQuickBtn').addEventListener('click', () => openReceipt(0));
+    document.getElementById('projPrintLatestBtn').addEventListener('click', () => openReceipt(0));
+    document.getElementById('triggerPrintBtn').addEventListener('click', () => window.print());
+
+    const rcptSheet = document.getElementById('receiptSheet');
+    document.getElementById('rcptTopMm').addEventListener('input', (e) => {
+      rcptSheet.style.setProperty('--rcpt-top', e.target.value + 'mm');
+      document.getElementById('rcptTopLbl').textContent = e.target.value + 'mm';
+    });
+    document.getElementById('rcptBotMm').addEventListener('input', (e) => {
+      rcptSheet.style.setProperty('--rcpt-bottom', e.target.value + 'mm');
+      document.getElementById('rcptBotLbl').textContent = e.target.value + 'mm';
+    });
+
+    // ---------- 5. Purchase Delete Blocker Demo ----------
+    const guardBanner = document.getElementById('stockGuardBanner');
+    const guardMsg = document.getElementById('stockGuardMsg');
+    document.querySelectorAll('.test-delete-guard').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        guardMsg.innerHTML = `<strong>Delete Blocked (Atomic Stock Guard):</strong> Cannot delete <code>${btn.dataset.inv}</code> because removing <strong>${btn.dataset.mat}</strong> would push net stock below already-sold quantities.`;
+        guardBanner.classList.add('visible');
+      });
+    });
+    document.getElementById('dismissGuardBtn').addEventListener('click', () => guardBanner.classList.remove('visible'));
+
+    // ---------- 6. HR Daily-Prorated Payroll Switcher ----------
+    const payrollData = {
+      mahmud: {
+        assign: 'Project · PR-0000014',
+        joined: 'Joined 2026-09-01 · Active',
+        earned: '৳ 2,23,387',
+        deduct: '− ৳ 5,839',
+        deductNote: '1.5 unpaid days + ৳ 3,000 deduction',
+        bonus: '+ ৳ 8,000',
+        paid: '৳ 1,85,000',
+        paidNote: 'Salary ৳ 1,70,000 · Advance ৳ 15,000',
+        balTag: 'PAYABLE',
+        balance: '৳ 40,548',
+        rows: [
+          ['Dec 2026', '৳ 55k (1–15) → ৳ 62k (16–31)', '৳ 58,387', '− ৳ 2,839 (1.5d)', '+ ৳ 5,000', '৳ 45,000', '+ ৳ 15,548'],
+          ['Nov 2026', '৳ 55,000 / 30 days', '৳ 55,000', '৳ 0', '− ৳ 3,000', '৳ 50,000', '+ ৳ 2,000'],
+          ['Oct 2026', '৳ 55,000 / 31 days', '৳ 55,000', '৳ 0', '+ ৳ 3,000', '৳ 50,000', '+ ৳ 8,000'],
+          ['Sep 2026', '৳ 55,000 / 30 days', '৳ 55,000', '৳ 0', '৳ 0', '৳ 40,000 (incl. 15k adv)', '+ ৳ 15,000']
+        ]
+      },
+      farhana: {
+        assign: 'Office · Dhanmondi HQ',
+        joined: 'Joined 2025-04-01 · Active',
+        earned: '৳ 2,72,000',
+        deduct: '− ৳ 1,100',
+        deductNote: '0.5 unpaid half-day',
+        bonus: '+ ৳ 12,000',
+        paid: '৳ 2,90,000',
+        paidNote: 'Salary ৳ 2,60,000 · Advance ৳ 30,000',
+        balTag: 'ADVANCE HELD',
+        balance: '− ৳ 7,100',
+        rows: [
+          ['Dec 2026', '৳ 68,000 / 31 days', '৳ 68,000', '− ৳ 1,100 (0.5d)', '+ ৳ 12,000', '৳ 86,000 (incl. 30k adv)', '− ৳ 7,100'],
+          ['Nov 2026', '৳ 68,000 / 30 days', '৳ 68,000', '৳ 0', '৳ 0', '৳ 68,000', '৳ 0'],
+          ['Oct 2026', '৳ 68,000 / 31 days', '৳ 68,000', '৳ 0', '৳ 0', '৳ 68,000', '৳ 0'],
+          ['Sep 2026', '৳ 68,000 / 30 days', '৳ 68,000', '৳ 0', '৳ 0', '৳ 68,000', '৳ 0']
+        ]
+      }
+    };
+
+    function renderPayroll(key) {
+      const d = payrollData[key];
+      document.getElementById('hrAssign').textContent = d.assign;
+      document.getElementById('hrJoined').textContent = d.joined;
+      document.getElementById('hrEarned').textContent = d.earned;
+      document.getElementById('hrDeduct').textContent = d.deduct;
+      document.getElementById('hrDeductNote').textContent = d.deductNote;
+      document.getElementById('hrBonus').textContent = d.bonus;
+      document.getElementById('hrPaid').textContent = d.paid;
+      document.getElementById('hrPaidNote').textContent = d.paidNote;
+      const tag = document.getElementById('hrBalTag');
+      tag.textContent = d.balTag;
+      tag.className = 'badge ' + (d.balTag === 'PAYABLE' ? 'pos' : 'warn');
+      const bal = document.getElementById('hrBalance');
+      bal.textContent = d.balance;
+      bal.className = 'kpi-value ' + (d.balTag === 'PAYABLE' ? 'pos' : 'neg');
+
+      const tbody = document.getElementById('payrollMonthBody');
+      tbody.innerHTML = d.rows.map((r) => `
+        <tr>
+          <td class="mono"><strong>${r[0]}</strong></td>
+          <td>${r[1]}</td>
+          <td class="num">${r[2]}</td>
+          <td class="num neg">${r[3]}</td>
+          <td class="num">${r[4]}</td>
+          <td class="num">${r[5]}</td>
+          <td class="num"><strong>${r[6]}</strong></td>
+        </tr>
+      `).join('');
+    }
+    document.getElementById('empSelect').addEventListener('change', (e) => renderPayroll(e.target.value));
+    renderPayroll('mahmud');
+
+    // ---------- 7. Two-State Dark Mode Toggle (Modern Web Guidance Compliant) ----------
+    const metaScheme = document.querySelector('meta[name="color-scheme"]');
+    const STORAGE_KEY = 'sddl-color-scheme';
+
+    function getSystemScheme() {
+      return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+
+    function getRenderedScheme() {
+      let stored = null;
+      try { stored = localStorage.getItem(STORAGE_KEY); } catch {}
+      return stored === 'light' || stored === 'dark' ? stored : getSystemScheme();
+    }
+
+    document.getElementById('themeToggle').addEventListener('click', () => {
+      const target = getRenderedScheme() === 'dark' ? 'light' : 'dark';
+      const system = getSystemScheme();
+      if (target === system) {
+        try { localStorage.removeItem(STORAGE_KEY); } catch {}
+        metaScheme.content = 'light dark';
+      } else {
+        try { localStorage.setItem(STORAGE_KEY, target); } catch {}
+        metaScheme.content = target;
+      }
+    });
+
+    window.addEventListener('storage', (e) => {
+      if (e.key === STORAGE_KEY) {
+        metaScheme.content = e.newValue ?? 'light dark';
+      }
+    });
+
+    // ---------- 8. Ctrl+K Command Palette & Dialog Light-Dismiss Fallback ----------
+    const cmdDialog = document.getElementById('cmdDialog');
+    const cmdInput = document.getElementById('cmdInput');
+    const cmdItems = Array.from(document.querySelectorAll('#cmdList li'));
+
+    function openCmd() {
+      cmdInput.value = '';
+      cmdItems.forEach((li) => { li.style.display = ''; });
+      cmdDialog.showModal();
+      cmdInput.focus();
+    }
+
+    document.getElementById('cmdTrigger').addEventListener('click', openCmd);
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (cmdDialog.open) cmdDialog.close();
+        else openCmd();
+      }
+    });
+
+    cmdInput.addEventListener('input', () => {
+      const q = cmdInput.value.trim().toLowerCase();
+      cmdItems.forEach((li) => {
+        li.style.display = li.textContent.toLowerCase().includes(q) ? '' : 'none';
+      });
+    });
+
+    document.querySelectorAll('#cmdList button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const [kind, val] = btn.dataset.cmd.split(':');
+        cmdDialog.close();
+        if (kind === 'view') switchView(val);
+        else if (kind === 'action' && val === 'receipt') openReceipt(0);
+        else if (kind === 'link') window.location.href = val;
+      });
+    });
+
+    // Light-dismiss fallback for browsers without native closedby (Modern Web Guidance)
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      const outside = (e, dlg) => {
+        const r = dlg.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      for (const dlg of [receiptDialog, cmdDialog]) {
+        let pressedOutside = false;
+        dlg.addEventListener('pointerdown', (e) => { pressedOutside = outside(e, dlg); });
+        dlg.addEventListener('pointerup', (e) => { if (pressedOutside && outside(e, dlg)) dlg.close(); });
+      }
+    }
+    [receiptDialog, cmdDialog].forEach((d) => d.addEventListener('close', () => { d.returnValue = ''; }));
+  </script>
+</body>
+</html>

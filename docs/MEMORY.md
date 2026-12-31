@@ -1,0 +1,59 @@
+# SDDL — Persistent Memory & Architecture Decision Log
+
+This file preserves settled decisions, lessons learned from the legacy codebase, and handoff notes across separate agent conversations.
+
+---
+
+## Active Architecture Decision Records (ADRs)
+
+### ADR-001: Full-Stack Next.js App Router + Decoupled `src/server/` Layer
+- **Date:** 2026-12-31
+- **Status:** Accepted by User
+- **Decision:** Build SDDL as a single Next.js Full-Stack TypeScript repository (App Router + Drizzle ORM + Neon PostgreSQL + Better Auth) with pure domain logic isolated inside `src/server/services/` and DB queries in `src/server/repositories/`.
+- **Rationale:** Gives 100% free-tier development hosting (Vercel Hobby + Neon Free) with zero sleeping-container cold starts (unlike separate Render Django/Node free tiers), end-to-end TypeScript/Zod safety, SSR/ISR for the public construction site, and clean future extraction if a separate mobile API is ever needed.
+
+### ADR-002: Brand Identity ("Sahil Design & Development Limited — SDDL") & Refined Visual System
+- **Date:** 2026-12-31 (Updated after reference crawl & user review)
+- **Status:** Accepted by User
+- **Decision:** Full business name is **Sahil Design & Development Limited (SDDL)**. Adopt the dark/light architectural surfaces from the legacy live site (`#0A1F1B` deep forest, `#05120F` near-black emerald, `#F7F5EF` warm alabaster, `#FFFFFF` gallery white) with **ZERO golden gradients**, paired with `Bricolage Grotesque` + `Manrope` (and `IBM Plex Mono` strictly for ERP figures). Strictly ban AI-template tells including numbered monospace section kickers (`01 · ...`), fake telemetry plates, and decorative code stamps. Use **narrow outer margins**, **big kinetic typography & card parallax**, **butter-smooth scrolling**, and **continuous scroll-interpolated dark ↔ light background color transitions** between sections. Carry over Bangladesh-specific scope (`katha / decimal / sft` & `Tk lakh / Crore` estimator + 5 turnkey design-build services) learned from `bornahomesolution.com` while rejecting its cluttered aesthetic.
+- **Rationale:** Directly aligned with user feedback and real-world benchmark crawls of `construction-erp-ohg9.onrender.com`, `bornahomesolution.com`, `olsonkundig.com`, `snohetta.com`, and `fosterandpartners.com`.
+
+### ADR-003: Zero Floating-Point Financial & Payroll Math
+- **Date:** 2026-12-31
+- **Status:** Adopted
+- **Decision:** All monetary (`NUMERIC(14,2)`) and stock quantity (`NUMERIC(12,3)`) computations in TypeScript MUST use `decimal.js`, backed by comprehensive Vitest unit tests.
+- **Rationale:** Replaces Python's native `Decimal` from the legacy Django repo while preventing IEEE-754 floating-point drift in BDT accounting and daily payroll proration.
+
+### ADR-004: Legacy Technical Debt Explicitly Resolved in Rebuild
+- **Date:** 2026-12-31
+- **Source:** Audit of `NinadAshfaque/construction_erp` (`main` branch, 17 commits).
+- **Key Fixes Locked In:**
+  1. Integrate `Customers`, `Sales`, and `SaleCategories` into ERP nav, Setup, and Company Cashflow KPIs (previously unlinked and excluded from `core/services.py`).
+  2. Enforce `SaleCategory.tracks_stock` and purchase `delete_blocker` atomically in DB transactions.
+  3. Replace flat `@login_required` with 6-role RBAC + `audit_logs` + `created_by`/`updated_by`.
+  4. Replace N+1 loops (`project_overview` and `Employee.balance`) with SQL aggregations and `payroll_monthly_snapshots`.
+  5. Persist company letterhead margins/logo in `company_settings` (replacing `localStorage`).
+  6. Remove Tailwind CDN in production; enforce strict `.gitignore` and automated tests.
+
+### ADR-005: HTML Design Preview Before Next.js Scaffolding
+- **Date:** 2026-12-31
+- **Status:** Accepted by User
+- **Decision:** Build standalone interactive HTML/CSS/JS previews (`design-preview/public-site.html` and `design-preview/erp-dashboard.html`) first so visual direction, parallax 3D feel, and lightweight dashboard density are approved before Phase 2 scaffolding.
+
+### ADR-006: Mandatory SEO, GEO, Accessibility & Performance Guardrails
+- **Date:** 2026-12-31
+- **Status:** Accepted by User
+- **Decision:** Codified SEO (`generateMetadata`, `sitemap.xml`, `robots.txt` blocking `/erp/*` & `/cms/*`), GEO (JSON-LD `HomeAndConstructionBusiness`/`CreativeWork`/`Article`, factual citation-ready copy, `/llms.txt`), WCAG 2.2 AA+ accessibility, and Core Web Vitals targets (Lighthouse Perf ≥ 90, A11y/SEO/BP ≥ 95) directly in `AGENTS.md`. Also locked the calmer public-site tonal cadence: Dark opening (`#0A1F1B` → `#05120F`) → Light editorial core (`#F7F5EF` → `#FFFFFF` [Services + Estimator] → `#F7F5EF`) → Dark closing (`#05120F`), with dedicated `/projects`, `/journal`, and `/contact` pages alongside homepage sections.
+
+---
+
+## Session Handoff Log
+
+### Session 1 (2026-12-31)
+- Audited private legacy repository `NinadAshfaque/construction_erp` ("Site Ledger").
+- Confirmed stack (Next.js Full-Stack + PostgreSQL + Free Tier), brand (**SDDL**), anti-AI visual directive, and initialized fresh Git repository on `main` inside `c:\Users\Backspace\Desktop\Tanvir-Workspace\construction_erp`.
+- Completed **Phase 0**: created `.gitignore`, `AGENTS.md`, and `docs/{PLAN,ARCHITECTURE,DOMAIN_SPEC,DESIGN_SYSTEM,MEMORY,TASKS}.md`.
+- Completed **Phase 1**: generated 5 ArchDaily-style architectural photos & CAD elevation drawing under `design-preview/assets/` and built `design-preview/{tokens.css,index.html,public-site.html,erp-dashboard.html}`.
+- Crawled `construction-erp-ohg9.onrender.com`, `bornahomesolution.com`, `olsonkundig.com`, `snohetta.com`, and `fosterandpartners.com`, then rebuilt `design-preview/public-site.html` for **Sahil Design & Development Limited (SDDL)** using `#0A1F1B` / `#05120F` / `#F7F5EF` / `#FFFFFF` (zero golden gradients, zero `01 ·` AI kickers), narrow side margins, big masked typography reveals, butter-smooth scroll, continuous scroll-interpolated dark ↔ light color morphing, asymmetric parallax cards, 5 turnkey services, and a `Katha / Decimal / Sq Ft` Bangladesh estimator.
+- Verified all inline scripts parse cleanly, all local asset links resolve, and zero legacy/AI patterns remain in `public-site.html`.
+- **Next Recommended Action:** Wait for user visual review/feedback on the rebuilt public site & ERP previews; once approved, commit Phase 0 & 1 and start **Phase 2** (scaffold Next.js App Router + Tailwind v4 + Drizzle ORM + Neon PostgreSQL + Better Auth RBAC + Vitest).

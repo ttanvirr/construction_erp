@@ -1,0 +1,150 @@
+/* ==========================================================================
+   Sahil Design & Development Limited (SDDL) — Shared Design Tokens
+   Signature Palette: Deep Forest #0A1F1B, Near-Black Emerald #05120F,
+   Warm Alabaster #F7F5EF, Pure Gallery White #FFFFFF (Zero Golden Gradients)
+   ========================================================================== */
+
+:root {
+  color-scheme: light dark;
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+
+  /* Core SDDL Surface & Ink Tokens (WCAG AA+ >= 4.5:1 in both modes) */
+  --bg-canvas: light-dark(#F7F5EF, #05120F);
+  --bg-surface: light-dark(#FFFFFF, #0A1F1B);
+  --bg-subtle: light-dark(#EEEBE2, #102924);
+  --bg-hover: light-dark(#E6E2D7, #16352E);
+
+  --ink-primary: light-dark(#0A1F1B, #F7F5EF);
+  --ink-secondary: light-dark(#3D4E48, #B7C6C0);
+  --ink-muted: light-dark(#5B6B65, #8EA199);
+
+  --border-hairline: light-dark(#DDD8CC, #1C3630);
+  --border-strong: light-dark(#B9B4A6, #2D4E46);
+
+  /* Clean Forest Emerald Accent (Zero Gold Gradients, Zero Neon) */
+  --accent: light-dark(#0A1F1B, #5CC0A5);
+  --accent-hover: light-dark(#163B34, #76D1B8);
+  --accent-soft: light-dark(#E4EDE9, #12332C);
+
+  /* Semantic Financial Status Tokens */
+  --positive: light-dark(#176B47, #52C493);
+  --positive-soft: light-dark(#E3F2EA, #0E2F23);
+  --negative: light-dark(#B4342B, #E86F66);
+  --negative-soft: light-dark(#F8E5E4, #331817);
+  --warning: light-dark(#8F5A12, #E2AD58);
+  --warning-soft: light-dark(#F7EDD9, #312512);
+
+  /* Typography */
+  --font-display: "Bricolage Grotesque", system-ui, -apple-system, sans-serif;
+  --font-sans: "Manrope", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Geometry */
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+
+  /* Narrow Architectural Outer Margin */
+  --gutter: clamp(16px, 2.8vw, 44px);
+
+  /* Motion */
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 110ms;
+  --dur-med: 320ms;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  line-height: 1.55;
+}
+
+h1, h2, h3, h4 {
+  font-family: var(--font-display);
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  text-wrap: balance;
+  margin: 0;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Native Modal Dialog Standards (Modern Web Guidance) */
+dialog {
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  max-width: min(94vw, 880px);
+  max-height: 90dvh;
+  box-shadow: 0 28px 70px rgba(5, 18, 15, 0.36);
+}
+
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background: rgba(5, 18, 15, 0.68);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.6;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+
+.icon-sm {
+  width: 15px;
+  height: 15px;
+}
