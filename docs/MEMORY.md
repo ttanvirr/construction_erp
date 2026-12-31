@@ -45,6 +45,19 @@ This file preserves settled decisions, lessons learned from the legacy codebase,
 - **Status:** Accepted by User
 - **Decision:** Codified SEO (`generateMetadata`, `sitemap.xml`, `robots.txt` blocking `/erp/*` & `/cms/*`), GEO (JSON-LD `HomeAndConstructionBusiness`/`CreativeWork`/`Article`, factual citation-ready copy, `/llms.txt`), WCAG 2.2 AA+ accessibility, and Core Web Vitals targets (Lighthouse Perf ≥ 90, A11y/SEO/BP ≥ 95) directly in `AGENTS.md`. Also locked the calmer public-site tonal cadence: Dark opening (`#0A1F1B` → `#05120F`) → Light editorial core (`#F7F5EF` → `#FFFFFF` [Services + Estimator] → `#F7F5EF`) → Dark closing (`#05120F`), with dedicated `/projects`, `/journal`, and `/contact` pages alongside homepage sections.
 
+### ADR-007: Client Handwritten Domain Alignment, ERP Navigation Standard & Fuzzy Search
+- **Date:** 2026-12-31
+- **Status:** Accepted
+- **Decision:**
+  1. Seed SDDL's real branches (`Shariatpur Office`, `Madaripur Office`, `Warehouse`) and 4 verticals (**Building Construction** with 8 work heads & 9 civil material types + labor/mistri, **Design** with 7 deliverables, **Piling** with Transport/Machine/Labor margin tracking, **Interior**).
+  2. Do NOT place Public Website Preview in the primary ERP accounting sidebar (non-standard); expose a discreet `Live Site ↗` utility button in the top bar / account menu and keep Website CMS as a separate role-gated workspace (`/cms`).
+  3. Standardize payment methods (`Cash`, `Bank (BEFTN/RTGS)`, `Cheque`, `bKash`, `Nagad`), expose HR `Absences` and `Deductions & Bonuses` cleanly, and require **misspelling-tolerant fuzzy search** across all ERP tables and `Ctrl+K` (backed by Postgres `pg_trgm` trigram similarity in Phase 2+ and Damerau-Levenshtein + BD construction aliases in Phase 1 preview).
+
+### ADR-008: Custom Roles/Permissions, ERP Settings Console & Self-Service Profile Policy
+- **Date:** 2026-12-31
+- **Status:** Accepted
+- **Decision:** Support Admin-driven User creation, built-in + custom Roles with granular `module × action` permissions, a full Settings Console (Company/BIN-TIN, Receipt Letterhead & Prefixes, Financial/Stock Controls, Security Policies), and a My Profile page for every authenticated user. Follow ERP security standards: users self-manage avatar, display name, password, sessions, preferences, and phone (with audit trail), while login email, role, and account status remain Admin-controlled (with a "Request Email Change" flow for non-admins).
+
 ---
 
 ## Session Handoff Log
@@ -56,4 +69,6 @@ This file preserves settled decisions, lessons learned from the legacy codebase,
 - Completed **Phase 1**: generated 5 ArchDaily-style architectural photos & CAD elevation drawing under `design-preview/assets/` and built `design-preview/{tokens.css,index.html,public-site.html,erp-dashboard.html}`.
 - Crawled `construction-erp-ohg9.onrender.com`, `bornahomesolution.com`, `olsonkundig.com`, `snohetta.com`, and `fosterandpartners.com`, then rebuilt `design-preview/public-site.html` for **Sahil Design & Development Limited (SDDL)** using `#0A1F1B` / `#05120F` / `#F7F5EF` / `#FFFFFF` (zero golden gradients, zero `01 ·` AI kickers), narrow side margins, big masked typography reveals, butter-smooth scroll, continuous scroll-interpolated dark ↔ light color morphing, asymmetric parallax cards, 5 turnkey services, and a `Katha / Decimal / Sq Ft` Bangladesh estimator.
 - Verified all inline scripts parse cleanly, all local asset links resolve, and zero legacy/AI patterns remain in `public-site.html`.
+- Decoded client's two handwritten SDDL ledger sheets (`Shariatpur Office`, `Madaripur Office`, `Warehouse`; 4 revenue verticals: Building Construction with 8 Work Heads + 9 Civil Materials & Labor/Mistri, Design with 7 scopes, Piling with Transport/Machine/Labor net margin, Interior) and audited the live draft ERP at `construction-erp-ohg9.onrender.com/erp/`.
+- Rebuilt `design-preview/erp-dashboard.html` + `design-preview/erp-app.js` into a complete interactive ERP preview with grouped navigation, discreet top-bar `Live Site ↗` utility, 12 views, 11 working preview forms, sorting, multi-filters, CSV exports, and misspelling-tolerant fuzzy search (verified against 15 typo/alias test cases).
 - **Next Recommended Action:** Wait for user visual review/feedback on the rebuilt public site & ERP previews; once approved, commit Phase 0 & 1 and start **Phase 2** (scaffold Next.js App Router + Tailwind v4 + Drizzle ORM + Neon PostgreSQL + Better Auth RBAC + Vitest).

@@ -70,10 +70,12 @@ construction_erp/
 
 All tables use `uuid` (or `bigint` identity where sequential display codes are derived, e.g., `PR-0000001`, `PUR-YYYY-MM-XXXXXX`), `timestamptz` (`created_at`, `updated_at`), and user attribution (`created_by`, `updated_by`). Financial amounts are strictly `NUMERIC(14,2)`; material quantities are `NUMERIC(12,3)`.
 
-### Auth & Audit
-- `users`, `sessions`, `accounts`, `verifications` (Better Auth managed + `role` enum column)
+### Auth, RBAC, Settings & Audit
+- `users`, `sessions`, `accounts`, `verifications` (Better Auth managed + `role_id` FK, `phone`, `avatar_url`, `assigned_office_id`, `assigned_project_id`, `is_active`, `preferences_json`)
+- `roles` (`id`, `slug` unique, `name`, `description`, `is_system` boolean — supports built-in 6 roles plus Admin-created custom roles)
+- `role_permissions` (`role_id`, `module`, `can_view`, `can_create`, `can_edit`, `can_delete`, `can_approve`, `can_export`)
 - `audit_logs` (`id`, `actor_id`, `action`, `entity_type`, `entity_id`, `before_json`, `after_json`, `created_at`)
-- `company_settings` (`company_name`, `tagline`, `address`, `phone`, `email`, `logo_url`, `receipt_margin_top_mm`, `receipt_margin_bottom_mm`, `currency_code`)
+- `company_settings` (`company_name`, `short_name`, `bin_tin`, `trade_license`, `address`, `phone`, `email`, `logo_url`, `fiscal_year_start_month`, `receipt_margin_top_mm`, `receipt_margin_bottom_mm`, `receipt_prefix`, `invoice_prefix`, `project_prefix`, `show_letterhead_on_print`, `low_stock_threshold`, `allow_self_phone_edit`, `allow_self_avatar`, `require_admin_email_change`, `session_timeout_hours`, `currency_code`)
 
 ### Core & Parties
 - `project_categories`, `party_categories`, `signatories`
@@ -110,16 +112,24 @@ All tables use `uuid` (or `bigint` identity where sequential display codes are d
 
 ---
 
-## 4. RBAC Permissions Matrix
+## 4. RBAC Permissions Matrix & Self-Service Profile Policy
 
-| Role | Overview & Reports | Projects & Expenses | Purchases, Stock & Sales | HR & Payroll | Setup & Users | Website CMS |
+Built-in system roles below can be supplemented by Admin-created custom roles with granular module × action permissions (`view`, `create`, `edit`, `delete`, `approve/print`, `export`). `super_admin` permissions are immutable to prevent accidental lockout.
+
+| Role | Overview & Reports | Projects & Expenses | Purchases, Stock & Sales | HR & Payroll | Users, Roles & Settings | Website CMS |
 | --- | --- | --- | --- | --- | --- | --- |
-| `super_admin` | Full | Full + Delete | Full + Delete | Full + Delete | Full | Full |
+| `super_admin` | Full | Full + Delete | Full + Delete | Full + Delete | Full (Create Users & Custom Roles) | Full |
 | `accountant` | Full | Read + Payments/Expenses | Full (no hard delete closed) | Payroll Payments + Read | Categories Read | None |
 | `project_manager` | Assigned / All Projects | Projects + Project Expenses | Purchases + Stock Read | Site Staff Absences | None | None |
 | `hr_manager` | HR Summary | Projects Read | None | Full HR & Payroll | Offices/Adj Types | None |
 | `website_editor` | None | None | None | None | None | Full |
 | `viewer` | Read-Only | Read-Only | Read-Only | Read-Only | Read-Only | Read-Only |
+
+### User Self-Service Profile Standard
+- **User can edit directly:** Display name, avatar photo (validated image upload ≤ 2 MB, private/CDN), password (requires current password), active session revocation, and personal UI preferences (theme, density, landing view).
+- **Phone number:** Editable by the user by default (configurable in Admin Security Settings) with every old → new change logged in `audit_logs`.
+- **Login email:** Read-only for non-admin users by default (prevents unauthorized identity swaps / broken audit trails). Non-admins submit an in-app **Request Email Change** ticket or Admin updates it directly.
+- **Role, branch/project scope, and account status:** Strictly Admin-only; displayed read-only on the user's profile.
 
 ---
 

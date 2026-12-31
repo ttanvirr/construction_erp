@@ -1,0 +1,3054 @@
+/* ============================================================================
+   Sahil Design & Development Limited (SDDL) — Interactive ERP Preview Engine
+   Features:
+   - Client handwritten verticals: Construction (8 Work Heads), Design (7 Scopes),
+     Piling (Transport/Machine/Labor), Interior + Shariatpur/Madaripur/Warehouse
+   - Typo-tolerant Fuzzy Search (Damerau-Levenshtein + BD construction aliases)
+   - Live Sorting, Multi-Filters, CSV Export, Working CRUD Forms, Atomic Guards,
+     1:1 SalaryPayment <-> OfficeExpense Sync, Printable A4 BDT Money Receipt
+   ============================================================================ */
+
+(() => {
+  'use strict';
+
+  // ==================== 1. TYPO-TOLERANT FUZZY SEARCH ENGINE ====================
+  const BD_ALIASES = {
+    sylht: 'sylhet', sylet: 'sylhet', silhet: 'sylhet',
+    bhiti: 'vite', vitay: 'vite', viti: 'vite', vhite: 'vite',
+    pilling: 'piling', pyling: 'piling',
+    shariyatpur: 'shariatpur', sariatpur: 'shariatpur', shariatpor: 'shariatpur',
+    madaripor: 'madaripur', madripur: 'madaripur',
+    mestion: 'labor', mistri: 'labor', mistiri: 'labor', labr: 'labor', labour: 'labor', lobor: 'labor',
+    semnt: 'cement', ciment: 'cement', cment: 'cement',
+    rebar: 'rod', sariya: 'rod', steel: 'rod',
+    khoa: 'brick chips', koha: 'brick chips', chips: 'brick chips',
+    guna: '22 no. guna', wire: '22 no. guna',
+    inetrior: 'interior', interier: 'interior', interir: 'interior',
+    electrcal: 'electrical', electrikal: 'electrical',
+    pluming: 'plumbing', plambing: 'plumbing',
+    carpnter: 'carpenter', carpentar: 'carpenter',
+    miscellinious: 'miscellaneous', misc: 'miscellaneous',
+    godown: 'warehouse', store: 'warehouse',
+    bks: 'bkash', bikash: 'bkash', nogod: 'nagad',
+    cheq: 'cheque', check: 'cheque',
+    salry: 'salary', slary: 'salary', advnce: 'advance',
+    suplier: 'supplier', custmer: 'customer'
+  };
+
+  function normalizeText(str) {
+    return String(str || '').toLowerCase().replace(/[^a-z0-9.\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
+  // Optimal String Alignment (Damerau-Levenshtein) handles transpositions (e.g. "inetrior", "salry")
+  function damerauLevenshtein(a, b) {
+    const la = a.length, lb = b.length;
+    if (la === 0) return lb;
+    if (lb === 0) return la;
+    if (Math.abs(la - lb) > 3) return 4;
+    const d = Array.from({ length: la + 1 }, () => new Array(lb + 1).fill(0));
+    for (let i = 0; i <= la; i++) d[i][0] = i;
+    for (let j = 0; j <= lb; j++) d[0][j] = j;
+    for (let i = 1; i <= la; i++) {
+      for (let j = 1; j <= lb; j++) {
+        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+          d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+        }
+      }
+    }
+    return d[la][lb];
+  }
+
+  function fuzzyScore(query, haystack) {
+    const qNorm = normalizeText(query);
+    if (!qNorm) return { matched: true, exact: true, score: 1 };
+    const hNorm = normalizeText(haystack);
+    if (hNorm.includes(qNorm)) return { matched: true, exact: true, score: 100 };
+
+    // Apply Bangladesh construction spelling alias expansion
+    const rawTokens = qNorm.split(' ');
+    const expandedTokens = rawTokens.flatMap((tok) => (BD_ALIASES[tok] ? BD_ALIASES[tok].split(' ') : [tok]));
+    const hayWords = hNorm.split(' ');
+
+    let totalScore = 0;
+    let usedFuzzy = false;
+
+    for (const token of expandedTokens) {
+      if (token.length === 0) continue;
+      if (hNorm.includes(token)) {
+        totalScore += 50;
+        if (!rawTokens.includes(token)) usedFuzzy = true;
+        continue;
+      }
+      // Best word edit distance
+      const maxDist = token.length <= 3 ? 0 : token.length <= 5 ? 1 : 2;
+      let bestDist = 99;
+      for (const w of hayWords) {
+        if (w.startsWith(token.slice(0, Math.max(2, token.length - 1))) && token.length >= 4) {
+          bestDist = Math.min(bestDist, damerauLevenshtein(token, w.slice(0, Math.min(w.length, token.length + 1))));
+        }
+        bestDist = Math.min(bestDist, damerauLevenshtein(token, w));
+        if (bestDist === 0) break;
+      }
+      if (bestDist <= maxDist) {
+        usedFuzzy = true;
+        totalScore += (30 - bestDist * 10);
+      } else {
+        return { matched: false, exact: false, score: 0 };
+      }
+    }
+    return { matched: true, exact: !usedFuzzy, score: totalScore };
+  }
+
+  // ==================== 2. FORMATTERS & BANGLADESH TAKA-IN-WORDS ====================
+  const fmtBDT = (n) => {
+    const sign = n < 0 ? '− ' : '';
+    return `${sign}৳ ${Math.round(Math.abs(n)).toLocaleString('en-IN')}`;
+  };
+
+  const fmtQty = (n) => Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+
+  function takaInWords(amount) {
+    const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten',
+      'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+    const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+    const two = (n) => (n === 0 ? '' : n < 20 ? ones[n] : tens[Math.floor(n / 10)] + (n % 10 ? '-' + ones[n % 10] : ''));
+    const n = Math.floor(Math.abs(amount || 0));
+    if (n === 0) return 'Taka Zero Only';
+    const parts = [];
+    const crore = Math.floor(n / 10000000);
+    const lakh = Math.floor((n % 10000000) / 100000);
+    const thousand = Math.floor((n % 100000) / 1000);
+    const hundred = Math.floor((n % 1000) / 100);
+    const rem = n % 100;
+    if (crore) parts.push(`${crore < 100 ? two(crore) : crore} Crore`);
+    if (lakh) parts.push(`${two(lakh)} Lakh`);
+    if (thousand) parts.push(`${two(thousand)} Thousand`);
+    if (hundred) parts.push(`${ones[hundred]} Hundred`);
+    if (rem) parts.push(two(rem));
+    return `Taka ${parts.join(' ')} Only`;
+  }
+
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function downloadCSV(filename, headers, rows) {
+    const csv = [headers, ...rows].map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    showToast(`Exported ${filename} (${rows.length} rows)`);
+  }
+
+  function showToast(msg, type = 'ok') {
+    const host = document.getElementById('toastHost');
+    const el = document.createElement('div');
+    el.className = `toast ${type === 'err' ? 'err' : type === 'warn' ? 'warn' : ''}`;
+    el.textContent = msg;
+    host.appendChild(el);
+    setTimeout(() => el.remove(), 4200);
+  }
+
+  // ==================== 3. SDDL REAL-WORLD DATA STORE (FROM CLIENT HANDWRITTEN NOTES) ====================
+  const PAYMENT_METHODS = ['Cash', 'Bank Transfer (BEFTN/RTGS)', 'Cheque', 'bKash', 'Nagad'];
+  const OFFICES = ['Shariatpur Office', 'Madaripur Office', 'Warehouse'];
+  const SIGNATORIES = [
+    { name: 'Md. Sahil Rahman', designation: 'Managing Director, SDDL' },
+    { name: 'Engr. Arif Hossain', designation: 'Director (Operations), SDDL' },
+    { name: 'Farhana Yasmin', designation: 'Senior Accountant, SDDL' }
+  ];
+
+  // 2-Level Expense Categories strictly matching client's handwritten sheets
+  const EXPENSE_TREE = {
+    project: {
+      'Civil Work': ['Rod', 'Cement', 'Stone', 'Brick Chips', 'Bricks', 'Sylhet Sand', 'Local Sand', 'Vite Sand', 'Miscellaneous (22 No. Guna)', 'Labor Payment'],
+      'Electrical Work': ['Materials', 'Labor Payment'],
+      'Plumbing Work': ['Materials', 'Labor Payment'],
+      'Tiles Work': ['Materials', 'Labor Payment'],
+      'Paint Work': ['Materials', 'Labor Payment'],
+      'Carpenter': ['Wood & Hardware', 'Labor Payment'],
+      'Thai + S.S.': ['Aluminum & Glass', 'S.S. Railing', 'Labor Payment'],
+      'Grill Work': ['MS Angle & Rod', 'Labor Payment']
+    },
+    direct: {
+      'Design Services': ['Structural Design', 'Architectural', 'Electrical', 'Plumbing', 'Approval Sheet Design', 'Cost Estimation', 'Approval Fee'],
+      'Piling Work': ['Transportation', 'Machine', 'Labor Cost (Mistri)'],
+      'Interior Work': ['Materials & Board', 'Lighting & Fixtures', 'Labor Payment']
+    }
+  };
+
+  const OFFICE_EXP_CATEGORIES = ['Staff Salary', 'Office Rent', 'Food', 'Stationery', 'Utilities', 'Miscellaneous'];
+  const SALE_CATEGORIES = [
+    { id: 'sc1', name: 'Warehouse Material Sale', tracksStock: true },
+    { id: 'sc2', name: 'Scrap / Salvage Sale', tracksStock: false }
+  ];
+
+  const state = {
+    activeView: 'overview',
+    selectedProjectId: 'PR-0000001',
+    selectedEmpId: 'EMP-01',
+    currentUserId: 'USR-01',
+    hrTab: 'employees',
+    partyTab: 'suppliers',
+    usersTab: 'users',
+    selectedRoleId: 'role_accountant',
+    setupTab: 'general',
+    sort: {},
+    filters: {
+      overview: { period: 'all', vertical: 'all' },
+      projects: { q: '', vertical: 'all', status: 'active' },
+      clientPayments: { q: '', projectId: 'all', type: 'all', method: 'all', from: '', to: '' },
+      purchases: { q: '', projectId: 'all', supplierId: 'all', from: '', to: '' },
+      stock: { q: '', showZero: false },
+      supplierPayments: { q: '', supplierId: 'all', method: 'all' },
+      sales: { q: '', customerId: 'all', status: 'all' },
+      projectExpenses: { q: '', projectId: 'all', workHead: 'all', from: '', to: '' },
+      officeExpenses: { q: '', office: 'all', category: 'all', from: '', to: '' },
+      hr: { q: '', location: 'all' },
+      parties: { q: '', category: 'all' },
+      users: { q: '', roleId: 'all', status: 'all' }
+    },
+
+    settings: {
+      companyName: 'Sahil Design & Development Limited',
+      shortName: 'SDDL',
+      binTin: 'BIN 004829104-0201 · TIN 481920411824',
+      tradeLicense: 'TRAD/DSCC/041928/2026',
+      address: 'Shariatpur Office · Madaripur Office · Dhaka, Bangladesh',
+      phone: '+880 1711-004820',
+      email: 'accounts@sddl.com.bd',
+      timezone: 'Asia/Dhaka (UTC+6)',
+      fiscalYearStart: 'July (Bangladesh FY)',
+      defaultOffice: 'Shariatpur Office',
+      receiptTopMm: 16,
+      receiptBottomMm: 16,
+      receiptPrefix: 'MR-2026-',
+      invoicePrefix: 'PUR-2026-',
+      projectPrefix: 'PR-',
+      defaultSignatory: 'Md. Sahil Rahman',
+      showDigitalLetterhead: true,
+      enforceTracksStock: true,
+      enforceDeleteBlocker: true,
+      lowStockThreshold: 200,
+      allowSelfPhoneEdit: true,
+      allowSelfAvatar: true,
+      requireAdminEmailChange: true,
+      sessionTimeoutHours: 8,
+      density: 'comfortable'
+    },
+
+    permissionModules: [
+      { key: 'overview', label: 'Overview & Financial Reports' },
+      { key: 'projects', label: 'Projects & Client Receipts' },
+      { key: 'procurement', label: 'Purchases, Stock & Suppliers' },
+      { key: 'sales', label: 'Material Sales & Customers' },
+      { key: 'expenses', label: 'Project, Labor & Office Expenses' },
+      { key: 'hr', label: 'HR, Absences & Payroll' },
+      { key: 'users', label: 'Users, Roles & Settings' },
+      { key: 'cms', label: 'Public Website CMS' }
+    ],
+
+    roles: [
+      {
+        id: 'role_super_admin', name: 'Super Admin', slug: 'super_admin', system: true,
+        desc: 'Full unrestricted access across accounting, HR, IAM, settings, and CMS.',
+        perms: {
+          overview: ['view', 'export'], projects: ['view', 'create', 'edit', 'delete', 'approve', 'export'],
+          procurement: ['view', 'create', 'edit', 'delete', 'export'], sales: ['view', 'create', 'edit', 'delete', 'export'],
+          expenses: ['view', 'create', 'edit', 'delete', 'export'], hr: ['view', 'create', 'edit', 'delete', 'approve', 'export'],
+          users: ['view', 'create', 'edit', 'delete'], cms: ['view', 'create', 'edit', 'delete']
+        }
+      },
+      {
+        id: 'role_accountant', name: 'Accountant', slug: 'accountant', system: true,
+        desc: 'Daily ledger operations: receipts, purchases, sales, expenses, and salary disbursements.',
+        perms: {
+          overview: ['view', 'export'], projects: ['view', 'create', 'edit', 'approve', 'export'],
+          procurement: ['view', 'create', 'edit', 'export'], sales: ['view', 'create', 'edit', 'export'],
+          expenses: ['view', 'create', 'edit', 'export'], hr: ['view', 'create', 'export'],
+          users: [], cms: []
+        }
+      },
+      {
+        id: 'role_pm', name: 'Project Manager', slug: 'project_manager', system: true,
+        desc: 'Site execution: project expenses, mistri labor, site purchases, and staff absences.',
+        perms: {
+          overview: ['view'], projects: ['view', 'create', 'edit'],
+          procurement: ['view', 'create'], sales: ['view'],
+          expenses: ['view', 'create', 'edit'], hr: ['view', 'create'],
+          users: [], cms: []
+        }
+      },
+      {
+        id: 'role_hr', name: 'HR Manager', slug: 'hr_manager', system: true,
+        desc: 'Staff records, salary revisions, absences, bonuses/deductions, and payroll.',
+        perms: {
+          overview: ['view'], projects: ['view'],
+          procurement: [], sales: [],
+          expenses: ['view'], hr: ['view', 'create', 'edit', 'approve', 'export'],
+          users: [], cms: []
+        }
+      },
+      {
+        id: 'role_web', name: 'Website Editor', slug: 'website_editor', system: true,
+        desc: 'Scoped exclusively to the public SDDL portfolio, journal, estimator rates, and inquiries.',
+        perms: {
+          overview: [], projects: [], procurement: [], sales: [], expenses: [], hr: [], users: [],
+          cms: ['view', 'create', 'edit', 'delete']
+        }
+      },
+      {
+        id: 'role_viewer', name: 'Viewer (Read-Only)', slug: 'viewer', system: true,
+        desc: 'Read-only auditor/partner visibility with zero write mutations.',
+        perms: {
+          overview: ['view', 'export'], projects: ['view'], procurement: ['view'], sales: ['view'],
+          expenses: ['view'], hr: ['view'], users: [], cms: ['view']
+        }
+      }
+    ],
+
+    users: [
+      { id: 'USR-01', name: 'Rony / Admin', email: 'rony@sddl.com.bd', phone: '+880 1711-004820', roleId: 'role_super_admin', scope: 'All Branches & Projects', avatarColor: '#0A1F1B', avatarData: '', active: true, lastSeen: 'Online now', landing: 'overview', sessions: ['Chrome on Windows · Dhaka, BD (Current)', 'Safari on iPhone · Shariatpur, BD'] },
+      { id: 'USR-02', name: 'Farhana Yasmin', email: 'farhana@sddl.com.bd', phone: '+880 1715-612290', roleId: 'role_accountant', scope: 'Madaripur Office', avatarColor: '#176B47', avatarData: '', active: true, lastSeen: '12 mins ago', landing: 'client-payments', sessions: ['Edge on Windows · Madaripur, BD (Current)'] },
+      { id: 'USR-03', name: 'Engr. Mahmudul Hasan', email: 'mahmudul@sddl.com.bd', phone: '+880 1712-442190', roleId: 'role_pm', scope: 'PR-0000001 · Shariatpur', avatarColor: '#244A5E', avatarData: '', active: true, lastSeen: '1 hr ago', landing: 'project-expenses', sessions: ['Chrome on Android · Shariatpur, BD (Current)'] },
+      { id: 'USR-04', name: 'Ar. Nabila Karim', email: 'nabila@sddl.com.bd', phone: '+880 1714-552110', roleId: 'role_web', scope: 'Website CMS', avatarColor: '#6E4B2A', avatarData: '', active: true, lastSeen: 'Yesterday', landing: 'overview', sessions: ['Chrome on macOS · Dhaka, BD (Current)'] }
+    ],
+
+    projects: [
+      { id: 'PR-0000001', name: 'Mr. X — 6-Story Residential Building', client: 'Mr. X', vertical: 'Building Construction', kind: 'project', location: 'Shariatpur Sadar', budget: 18500000, start: '2026-06-01', end: '2027-12-31', authPerson: 'Engr. Mahmudul', authPhone: '+880 1712-442190', active: true },
+      { id: 'PR-0000002', name: 'Rony — Architectural & Approval Design', client: 'Rony', vertical: 'Design', kind: 'direct', location: 'Madaripur Sadar', budget: 150000, start: '2026-11-01', end: '2027-01-15', authPerson: 'Ar. Nabila', authPhone: '+880 1714-552110', active: true },
+      { id: 'PR-0000003', name: 'Rony — Cast-in-Situ Piling Contract', client: 'Rony', vertical: 'Piling', kind: 'direct', location: 'Shariatpur', budget: 600000, start: '2026-11-18', end: '2026-12-28', authPerson: 'Engr. Mahmudul', authPhone: '+880 1712-442190', active: true },
+      { id: 'PR-0000004', name: 'Haque Residence Turnkey Interior', client: 'Mr. Haque', vertical: 'Interior', kind: 'direct', location: 'Madaripur', budget: 1000000, start: '2026-10-10', end: '2027-02-20', authPerson: 'Ar. Nabila', authPhone: '+880 1714-552110', active: true },
+      { id: 'PR-0000005', name: 'Dhanmondi 27 Terracotta Block', client: 'SDDL JV', vertical: 'Building Construction', kind: 'project', location: 'Dhanmondi, Dhaka', budget: 24000000, start: '2026-03-01', end: '2028-02-28', authPerson: 'Engr. Arif', authPhone: '+880 1711-004820', active: true }
+    ],
+
+    clientPayments: [
+      { id: 'MR-2026-001', projectId: 'PR-0000001', date: '2026-12-14', amount: 500000, type: 'Running', method: 'Bank Transfer (BEFTN/RTGS)', signatory: 'Md. Sahil Rahman', note: 'Civil work 2nd slab installment' },
+      { id: 'MR-2026-002', projectId: 'PR-0000001', date: '2026-09-20', amount: 1500000, type: 'Advance', method: 'Cheque', signatory: 'Md. Sahil Rahman', note: 'Mobilization & foundation advance' },
+      { id: 'MR-2026-003', projectId: 'PR-0000002', date: '2026-12-10', amount: 50000, type: 'Advance', method: 'bKash', signatory: 'Engr. Arif Hossain', note: 'Structural, architectural, electrical, plumbing & approval sheet' },
+      { id: 'MR-2026-004', projectId: 'PR-0000003', date: '2026-12-18', amount: 600000, type: 'Final', method: 'Bank Transfer (BEFTN/RTGS)', signatory: 'Md. Sahil Rahman', note: 'Full piling work contract' },
+      { id: 'MR-2026-005', projectId: 'PR-0000004', date: '2026-12-05', amount: 650000, type: 'Running', method: 'Cheque', signatory: 'Engr. Arif Hossain', note: 'Interior joinery & lighting stage' },
+      { id: 'MR-2026-006', projectId: 'PR-0000005', date: '2026-12-22', amount: 4500000, type: 'Running', method: 'Bank Transfer (BEFTN/RTGS)', signatory: 'Md. Sahil Rahman', note: '5th floor casting bill' },
+      { id: 'MR-2026-007', projectId: 'PR-0000005', date: '2026-08-12', amount: 6500000, type: 'Advance', method: 'Bank Transfer (BEFTN/RTGS)', signatory: 'Md. Sahil Rahman', note: 'Initial mobilization bill' }
+    ],
+
+    materials: [
+      { id: 'M1', name: 'Rod (BSRM 16mm)', unit: 'kg', workHead: 'Civil Work' },
+      { id: 'M2', name: 'Cement (Shah 50kg)', unit: 'bag', workHead: 'Civil Work' },
+      { id: 'M3', name: 'Stone Chips (3/4")', unit: 'cft', workHead: 'Civil Work' },
+      { id: 'M4', name: 'Brick Chips (Khoa)', unit: 'cft', workHead: 'Civil Work' },
+      { id: 'M5', name: 'Bricks (1st Class)', unit: 'pcs', workHead: 'Civil Work' },
+      { id: 'M6', name: 'Sylhet Sand (FM 2.5)', unit: 'cft', workHead: 'Civil Work' },
+      { id: 'M7', name: 'Local Sand', unit: 'cft', workHead: 'Civil Work' },
+      { id: 'M8', name: 'Vite Sand (Filling)', unit: 'cft', workHead: 'Civil Work' },
+      { id: 'M9', name: '22 No. Guna (Binding Wire)', unit: 'kg', workHead: 'Civil Work' }
+    ],
+
+    suppliers: [
+      { id: 'SUP-01', name: 'Apex Steel Traders', category: 'Steel & Rod', phone: '+880 1711-334910', email: 'sales@apexsteel.bd', address: 'Nawabpur, Dhaka' },
+      { id: 'SUP-02', name: 'Padma Brick & Sand Depot', category: 'Bricks & Sand', phone: '+880 1715-882311', email: 'padmadepot@gmail.com', address: 'Shariatpur Launch Ghat' },
+      { id: 'SUP-03', name: 'Madaripur Cement House', category: 'Cement & Hardware', phone: '+880 1719-402188', email: 'mch.cement@gmail.com', address: 'Puran Bazar, Madaripur' }
+    ],
+
+    customers: [
+      { id: 'CUS-01', name: 'Meghna Builders Ltd.', category: 'Contractor', phone: '+880 1819-550120', email: 'procure@meghna.bd', address: 'Shariatpur' },
+      { id: 'CUS-02', name: 'Karim Associates', category: 'Sub-Contractor', phone: '+880 1712-903411', email: 'karim.assoc@gmail.com', address: 'Madaripur' }
+    ],
+
+    purchases: [
+      {
+        id: 'PUR-2026-12-000001', date: '2026-12-08', supplierId: 'SUP-01', projectId: '', category: '', notes: 'Bulk warehouse stock',
+        items: [{ materialId: 'M1', qty: 18000, rate: 94 }, { materialId: 'M9', qty: 150, rate: 120 }]
+      },
+      {
+        id: 'PUR-2026-12-000002', date: '2026-12-12', supplierId: 'SUP-03', projectId: 'PR-0000001', category: 'Civil Work → Cement', notes: 'Mr. X slab casting',
+        items: [{ materialId: 'M2', qty: 600, rate: 545 }]
+      },
+      {
+        id: 'PUR-2026-12-000003', date: '2026-12-15', supplierId: 'SUP-02', projectId: 'PR-0000001', category: 'Civil Work → Sylhet Sand', notes: 'Sand & chips delivery',
+        items: [
+          { materialId: 'M6', qty: 2400, rate: 68 },
+          { materialId: 'M7', qty: 3000, rate: 28 },
+          { materialId: 'M8', qty: 4500, rate: 18 },
+          { materialId: 'M3', qty: 1800, rate: 215 },
+          { materialId: 'M4', qty: 1200, rate: 128 },
+          { materialId: 'M5', qty: 28000, rate: 14.5 }
+        ]
+      },
+      {
+        id: 'PUR-2026-12-000004', date: '2026-12-19', supplierId: 'SUP-01', projectId: 'PR-0000005', category: 'Civil Work → Rod', notes: 'Dhanmondi 27 5th floor rebar',
+        items: [{ materialId: 'M1', qty: 24000, rate: 95 }]
+      },
+      {
+        id: 'PUR-2026-12-000005', date: '2026-12-22', supplierId: 'SUP-03', projectId: '', category: '', notes: 'Warehouse cement restock',
+        items: [{ materialId: 'M2', qty: 1500, rate: 540 }]
+      }
+    ],
+
+    supplierPayments: [
+      { id: 'SP-01', supplierId: 'SUP-01', purchaseId: 'PUR-2026-12-000001', date: '2026-12-10', amount: 1400000, method: 'Bank Transfer (BEFTN/RTGS)', note: 'Partial rod settlement' },
+      { id: 'SP-02', supplierId: 'SUP-02', purchaseId: 'PUR-2026-12-000003', date: '2026-12-17', amount: 950000, method: 'Cheque', note: 'Sand & bricks bill' },
+      { id: 'SP-03', supplierId: 'SUP-03', purchaseId: 'PUR-2026-12-000005', date: '2026-12-23', amount: 750000, method: 'Cash', note: 'Warehouse cement payment' }
+    ],
+
+    sales: [
+      {
+        id: 'SAL-2026-001', date: '2026-12-16', customerId: 'CUS-01', categoryId: 'sc1', discount: 10000, notes: 'Surplus rod from Warehouse',
+        items: [{ materialId: 'M1', qty: 5000, rate: 102 }],
+        payments: [{ date: '2026-12-16', amount: 500000, method: 'Bank Transfer (BEFTN/RTGS)' }]
+      },
+      {
+        id: 'SAL-2026-002', date: '2026-12-21', customerId: 'CUS-02', categoryId: 'sc1', discount: 0, notes: 'Cement + binding wire',
+        items: [{ materialId: 'M2', qty: 400, rate: 580 }, { materialId: 'M9', qty: 25, rate: 145 }],
+        payments: [{ date: '2026-12-21', amount: 150000, method: 'bKash' }]
+      },
+      {
+        id: 'SAL-2026-003', date: '2026-12-26', customerId: 'CUS-01', categoryId: 'sc1', discount: 5000, notes: 'Sylhet sand batch',
+        items: [{ materialId: 'M6', qty: 800, rate: 76 }],
+        payments: [{ date: '2026-12-26', amount: 55800, method: 'Cash' }]
+      }
+    ],
+
+    projectExpenses: [
+      { id: 'PE-01', projectId: 'PR-0000001', date: '2026-12-18', parent: 'Civil Work', child: 'Labor Payment', desc: 'Civil Work — Labor Payment (1st running)', paidTo: 'Mizan Mistri Gang', method: 'Cash', amount: 30000 },
+      { id: 'PE-02', projectId: 'PR-0000001', date: '2026-12-25', parent: 'Civil Work', child: 'Labor Payment', desc: 'Civil Work — Labor Payment (2nd running)', paidTo: 'Mizan Mistri Gang', method: 'bKash', amount: 40000 },
+      { id: 'PE-03', projectId: 'PR-0000001', date: '2026-12-22', parent: 'Civil Work', child: 'Miscellaneous (22 No. Guna)', desc: '22 No. Guna — 5 kg × 120 tk', paidTo: 'Local Hardware', method: 'Cash', amount: 600 },
+      { id: 'PE-04', projectId: 'PR-0000001', date: '2026-12-24', parent: 'Electrical Work', child: 'Labor Payment', desc: 'Ground floor conduit piping labor', paidTo: 'Alam Electrician', method: 'bKash', amount: 22000 },
+      { id: 'PE-05', projectId: 'PR-0000001', date: '2026-12-26', parent: 'Plumbing Work', child: 'Materials', desc: 'uPVC pipes & sanitary bends', paidTo: 'RFL Sanitary Mart', method: 'Cash', amount: 38500 },
+      { id: 'PE-06', projectId: 'PR-0000003', date: '2026-12-19', parent: 'Piling Work', child: 'Transportation', desc: 'Rig & tripod transportation to site', paidTo: 'Padma Transport', method: 'Cash', amount: 10000 },
+      { id: 'PE-07', projectId: 'PR-0000003', date: '2026-12-20', parent: 'Piling Work', child: 'Machine', desc: 'Rotary rig & bentonite pump hire', paidTo: 'Dhaka Piling Equip.', method: 'Bank Transfer (BEFTN/RTGS)', amount: 50000 },
+      { id: 'PE-08', projectId: 'PR-0000003', date: '2026-12-24', parent: 'Piling Work', child: 'Labor Cost (Mistri)', desc: 'Piling crew (Mistri) full job contract', paidTo: 'Sattar Piling Team', method: 'Bank Transfer (BEFTN/RTGS)', amount: 400000 },
+      { id: 'PE-09', projectId: 'PR-0000002', date: '2026-12-12', parent: 'Design Services', child: 'Approval Fee', desc: 'Pourashava approval sheet submission fee', paidTo: 'Madaripur Pourashava', method: 'Cash', amount: 12000 },
+      { id: 'PE-10', projectId: 'PR-0000004', date: '2026-12-21', parent: 'Interior Work', child: 'Materials & Board', desc: 'Burmese teak veneer & marine ply', paidTo: 'Partex Board House', method: 'Cheque', amount: 320000 },
+      { id: 'PE-11', projectId: 'PR-0000005', date: '2026-12-23', parent: 'Thai + S.S.', child: 'Aluminum & Glass', desc: 'Tempered glass & Thai sliding tracks', paidTo: 'KAI Aluminum', method: 'Bank Transfer (BEFTN/RTGS)', amount: 460000 }
+    ],
+
+    officeExpenses: [
+      { id: 'OE-01', office: 'Shariatpur Office', category: 'Office Rent', date: '2026-12-03', desc: 'December office rent', amount: 35000, method: 'Bank Transfer (BEFTN/RTGS)', salaryPaymentId: null },
+      { id: 'OE-02', office: 'Shariatpur Office', category: 'Food', date: '2026-12-15', desc: 'Staff snacks & client entertainment', amount: 14500, method: 'Cash', salaryPaymentId: null },
+      { id: 'OE-03', office: 'Madaripur Office', category: 'Office Rent', date: '2026-12-04', desc: 'Madaripur branch rent', amount: 24000, method: 'Cash', salaryPaymentId: null },
+      { id: 'OE-04', office: 'Madaripur Office', category: 'Stationery', date: '2026-12-11', desc: 'A1 blueprint plotter paper & toner', amount: 9200, method: 'bKash', salaryPaymentId: null },
+      { id: 'OE-05', office: 'Warehouse', category: 'Office Rent', date: '2026-12-02', desc: 'Central material godown rent', amount: 28000, method: 'Bank Transfer (BEFTN/RTGS)', salaryPaymentId: null },
+      { id: 'OE-06', office: 'Shariatpur Office', category: 'Staff Salary', date: '2026-12-28', desc: 'Salary — Engr. Arif Hossain (Synced)', amount: 100000, method: 'Bank Transfer (BEFTN/RTGS)', salaryPaymentId: 'SALP-01' },
+      { id: 'OE-07', office: 'Shariatpur Office', category: 'Staff Salary', date: '2026-12-29', desc: 'Salary — Engr. Mahmudul Hasan (Project: PR-0000001)', amount: 45000, method: 'bKash', salaryPaymentId: 'SALP-02' },
+      { id: 'OE-08', office: 'Madaripur Office', category: 'Staff Salary', date: '2026-12-29', desc: 'Salary — Farhana Yasmin (Synced)', amount: 52000, method: 'Bank Transfer (BEFTN/RTGS)', salaryPaymentId: 'SALP-03' },
+      { id: 'OE-09', office: 'Warehouse', category: 'Staff Salary', date: '2026-12-28', desc: 'Advance — Kamrul Mia (Synced)', amount: 8000, method: 'Cash', salaryPaymentId: 'SALP-04' }
+    ],
+
+    employees: [
+      { id: 'EMP-01', name: 'Engr. Arif Hossain', designation: 'Director', phone: '+880 1711-004820', assignType: 'office', office: 'Shariatpur Office', projectId: '', joining: '2026-07-01', salary: 100000, active: true, earned: 600000, absenceDed: 0, adjDed: 0, bonus: 0 },
+      { id: 'EMP-02', name: 'Engr. Mahmudul Hasan', designation: 'Site Engineer', phone: '+880 1712-442190', assignType: 'project', office: '', projectId: 'PR-0000001', joining: '2026-09-01', salary: 55000, active: true, earned: 223387, absenceDed: 2839, adjDed: 3000, bonus: 8000 },
+      { id: 'EMP-03', name: 'Farhana Yasmin', designation: 'Senior Accountant', phone: '+880 1715-612290', assignType: 'office', office: 'Madaripur Office', projectId: '', joining: '2026-09-01', salary: 52000, active: true, earned: 208000, absenceDed: 839, adjDed: 0, bonus: 5000 },
+      { id: 'EMP-04', name: 'Kamrul Mia', designation: 'Warehouse Storekeeper', phone: '+880 1718-994021', assignType: 'office', office: 'Warehouse', projectId: '', joining: '2026-10-01', salary: 22000, active: true, earned: 66000, absenceDed: 0, adjDed: 0, bonus: 0 }
+    ],
+
+    salaryPayments: [
+      { id: 'SALP-01', empId: 'EMP-01', date: '2026-12-28', amount: 100000, isAdvance: false, method: 'Bank Transfer (BEFTN/RTGS)', projectId: '', officeExpenseId: 'OE-06', note: 'Dec salary' },
+      { id: 'SALP-02', empId: 'EMP-02', date: '2026-12-29', amount: 45000, isAdvance: false, method: 'bKash', projectId: 'PR-0000001', officeExpenseId: 'OE-07', note: 'Site engineer Dec salary' },
+      { id: 'SALP-03', empId: 'EMP-03', date: '2026-12-29', amount: 52000, isAdvance: false, method: 'Bank Transfer (BEFTN/RTGS)', projectId: '', officeExpenseId: 'OE-08', note: 'Dec salary' },
+      { id: 'SALP-04', empId: 'EMP-04', date: '2026-12-28', amount: 8000, isAdvance: true, method: 'Cash', projectId: '', officeExpenseId: 'OE-09', note: 'Emergency advance' }
+    ],
+
+    absences: [
+      { id: 'ABS-01', empId: 'EMP-02', start: '2026-12-10', end: '2026-12-11', halfDay: false, days: 1.5, unpaid: true, reason: 'Personal travel' },
+      { id: 'ABS-02', empId: 'EMP-03', start: '2026-12-19', end: '2026-12-19', halfDay: true, days: 0.5, unpaid: true, reason: 'Half-day medical leave' }
+    ],
+
+    adjustments: [
+      { id: 'ADJ-01', empId: 'EMP-02', date: '2026-12-20', type: 'Site Milestone Bonus', isDeduction: false, kind: 'amount', amount: 8000, note: 'Slab casting completed on schedule' },
+      { id: 'ADJ-02', empId: 'EMP-02', date: '2026-11-26', type: 'Challan Penalty', isDeduction: true, kind: 'amount', amount: 3000, note: 'Unverified sand challan discrepancy' },
+      { id: 'ADJ-03', empId: 'EMP-03', date: '2026-12-22', type: 'Year-End Audit Bonus', isDeduction: false, kind: 'amount', amount: 5000, note: 'Zero reconciliation variance' }
+    ],
+
+    auditLogs: [
+      { ts: '2026-12-31 12:04', actor: 'Farhana Yasmin', role: 'accountant', action: 'CREATE', entity: 'MR-2026-006', summary: 'Recorded ৳ 45,00,000 running receipt for Dhanmondi 27' },
+      { ts: '2026-12-29 17:30', actor: 'Rony / Admin', role: 'super_admin', action: 'SYNC', entity: 'SALP-02 → OE-07', summary: 'Paid ৳ 45,000 to Engr. Mahmudul → auto-synced OfficeExpense & PR-0000001 cost' },
+      { ts: '2026-12-25 16:12', actor: 'Engr. Mahmudul', role: 'project_manager', action: 'CREATE', entity: 'PE-02', summary: 'Logged Civil Work → Labor Payment ৳ 40,000 (Mizan Mistri Gang)' }
+    ]
+  };
+
+  // ==================== 4. DERIVED FINANCIAL & STOCK CALCULATORS ====================
+  const getProject = (id) => state.projects.find((p) => p.id === id);
+  const getSupplier = (id) => state.suppliers.find((s) => s.id === id);
+  const getCustomer = (id) => state.customers.find((c) => c.id === id);
+  const getMaterial = (id) => state.materials.find((m) => m.id === id);
+  const getEmp = (id) => state.employees.find((e) => e.id === id);
+  const getRole = (id) => state.roles.find((r) => r.id === id);
+  const getCurrentUser = () => state.users.find((u) => u.id === state.currentUserId) || state.users[0];
+  const isCurrentAdmin = () => getCurrentUser().roleId === 'role_super_admin';
+  const initialsOf = (name) => String(name || 'U').split(/\s+/).filter((w) => /[A-Za-z]/.test(w)).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || 'U';
+  const renderAvatarHTML = (user, lg = false) => user.avatarData
+    ? `<span class="avatar${lg ? ' avatar-lg' : ''}"><img src="${user.avatarData}" alt="${esc(user.name)}"></span>`
+    : `<span class="avatar${lg ? ' avatar-lg' : ''}" style="background:${user.avatarColor || '#0A1F1B'};color:#F7F5EF;">${esc(initialsOf(user.name))}</span>`;
+
+  const purchaseTotal = (p) => p.items.reduce((s, it) => s + it.qty * it.rate, 0);
+  const saleGross = (s) => s.items.reduce((sum, it) => sum + it.qty * it.rate, 0);
+  const saleNet = (s) => Math.max(0, saleGross(s) - (s.discount || 0));
+  const saleReceived = (s) => s.payments.reduce((sum, p) => sum + p.amount, 0);
+  const saleDue = (s) => Math.max(0, saleNet(s) - saleReceived(s));
+
+  function computeStockRows() {
+    return state.materials.map((m) => {
+      let boughtQty = 0, boughtAmt = 0, soldQty = 0;
+      for (const p of state.purchases) {
+        for (const it of p.items) {
+          if (it.materialId === m.id) { boughtQty += it.qty; boughtAmt += it.qty * it.rate; }
+        }
+      }
+      for (const s of state.sales) {
+        for (const it of s.items) {
+          if (it.materialId === m.id) soldQty += it.qty;
+        }
+      }
+      const inStock = boughtQty - soldQty;
+      const avgRate = boughtQty > 0 ? boughtAmt / boughtQty : 0;
+      return { ...m, boughtQty, soldQty, inStock, avgRate, value: inStock * avgRate };
+    });
+  }
+
+  function projectStats(proj) {
+    const received = state.clientPayments.filter((c) => c.projectId === proj.id).reduce((s, c) => s + c.amount, 0);
+    const directExp = state.projectExpenses.filter((e) => e.projectId === proj.id).reduce((s, e) => s + e.amount, 0);
+    const purCost = state.purchases.filter((p) => p.projectId === proj.id).reduce((s, p) => s + purchaseTotal(p), 0);
+    const siteSal = state.salaryPayments.filter((sp) => sp.projectId === proj.id).reduce((s, sp) => s + sp.amount, 0);
+    const totalCost = directExp + purCost + siteSal;
+    const due = Math.max(0, proj.budget - received);
+    return {
+      received, directExp, purCost, siteSal, totalCost, due,
+      profitSoFar: received - totalCost,
+      profitFull: proj.budget - totalCost,
+      budgetPct: proj.budget > 0 ? Math.min(130, Math.round((totalCost / proj.budget) * 100)) : 0
+    };
+  }
+
+  function empStats(emp) {
+    const paid = state.salaryPayments.filter((sp) => sp.empId === emp.id && !sp.isAdvance).reduce((s, p) => s + p.amount, 0);
+    const adv = state.salaryPayments.filter((sp) => sp.empId === emp.id && sp.isAdvance).reduce((s, p) => s + p.amount, 0);
+    const payable = emp.earned - emp.absenceDed - emp.adjDed + emp.bonus;
+    return { paid, adv, payable, netBalance: payable - (paid + adv) };
+  }
+
+  function logAudit(action, entity, summary) {
+    const u = getCurrentUser();
+    const role = getRole(u.roleId);
+    const now = new Date();
+    const ts = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    state.auditLogs.unshift({ ts, actor: u.name, role: role?.slug || 'user', action, entity, summary });
+  }
+
+  // Generic sortable table helper
+  function sortRows(viewKey, rows, getters) {
+    const cfg = state.sort[viewKey];
+    if (!cfg || !getters[cfg.col]) return rows;
+    const get = getters[cfg.col];
+    return [...rows].sort((a, b) => {
+      const va = get(a), vb = get(b);
+      const cmp = typeof va === 'number' && typeof vb === 'number' ? va - vb : String(va).localeCompare(String(vb));
+      return cfg.dir === 'asc' ? cmp : -cmp;
+    });
+  }
+
+  function thSort(viewKey, col, label, isNum = false) {
+    const cfg = state.sort[viewKey];
+    const cls = cfg && cfg.col === col ? (cfg.dir === 'asc' ? 'sortable sort-asc' : 'sortable sort-desc') : 'sortable';
+    return `<th class="${cls}${isNum ? ' num' : ''}" data-sort-view="${viewKey}" data-sort-col="${col}">${label}</th>`;
+  }
+
+  // ==================== 5. VIEW RENDERERS ====================
+  function updateSidebarCounts() {
+    document.getElementById('navCountProjects').textContent = state.projects.filter((p) => p.active).length;
+    document.getElementById('navCountClientPay').textContent = state.clientPayments.length;
+    document.getElementById('navCountPurchases').textContent = state.purchases.length;
+    document.getElementById('navCountStock').textContent = computeStockRows().filter((r) => r.inStock > 0).length;
+    document.getElementById('navCountSales').textContent = state.sales.length;
+    document.getElementById('navCountEmp').textContent = state.employees.filter((e) => e.active).length;
+    document.getElementById('navCountUsers').textContent = state.users.filter((u) => u.active).length;
+
+    const u = getCurrentUser();
+    const role = getRole(u.roleId);
+    const avEl = document.getElementById('sideAvatar');
+    if (u.avatarData) {
+      avEl.innerHTML = `<img src="${u.avatarData}" alt="${esc(u.name)}">`;
+      avEl.style.background = 'transparent';
+    } else {
+      avEl.textContent = initialsOf(u.name);
+      avEl.style.background = u.avatarColor || '#0A1F1B';
+      avEl.style.color = '#F7F5EF';
+    }
+    document.getElementById('sideUserName').textContent = u.name;
+    document.getElementById('sideUserRole').textContent = `${role?.name || 'Staff'} · My Profile`;
+    document.body.classList.toggle('density-compact', state.settings.density === 'compact');
+  }
+
+  function renderOverview() {
+    const f = state.filters.overview;
+    const projs = state.projects.filter((p) => f.vertical === 'all' || p.vertical === f.vertical);
+    const projIds = new Set(projs.map((p) => p.id));
+
+    const clientIn = state.clientPayments.filter((c) => projIds.has(c.projectId)).reduce((s, c) => s + c.amount, 0);
+    const salesIn = f.vertical === 'all' ? state.sales.reduce((s, x) => s + saleReceived(x), 0) : 0;
+    const projExp = state.projectExpenses.filter((e) => projIds.has(e.projectId)).reduce((s, e) => s + e.amount, 0);
+    const supPay = f.vertical === 'all' ? state.supplierPayments.reduce((s, x) => s + x.amount, 0) : 0;
+    const offExp = f.vertical === 'all' ? state.officeExpenses.reduce((s, x) => s + x.amount, 0) : 0;
+    const paidOut = projExp + supPay + offExp;
+    const netCash = clientIn + salesIn - paidOut;
+
+    const totalStockVal = computeStockRows().reduce((s, r) => s + r.value, 0);
+    const pendingSalary = state.employees.reduce((s, e) => s + Math.max(0, empStats(e).netBalance), 0);
+    const supplierBilled = state.purchases.reduce((s, p) => s + purchaseTotal(p), 0);
+    const supplierPaid = state.supplierPayments.reduce((s, p) => s + p.amount, 0);
+    const supplierPayable = Math.max(0, supplierBilled - supplierPaid);
+
+    // Revenue by 4 SDDL verticals
+    const verticals = ['Building Construction', 'Design', 'Piling', 'Interior'].map((v) => {
+      const vp = state.projects.filter((p) => p.vertical === v);
+      const rev = vp.reduce((s, p) => s + projectStats(p).received, 0);
+      const cost = vp.reduce((s, p) => s + projectStats(p).totalCost, 0);
+      return { name: v, count: vp.length, rev, cost, net: rev - cost };
+    });
+
+    // Branch-wise expenses (Shariatpur, Madaripur, Warehouse)
+    const branchRows = OFFICES.map((o) => {
+      const rows = state.officeExpenses.filter((x) => x.office === o);
+      const sal = rows.filter((x) => x.salaryPaymentId).reduce((s, x) => s + x.amount, 0);
+      const ovh = rows.filter((x) => !x.salaryPaymentId).reduce((s, x) => s + x.amount, 0);
+      return { office: o, ovh, sal, total: ovh + sal };
+    });
+
+    const projRows = sortRows('overview', projs.map((p) => ({ ...p, st: projectStats(p) })), {
+      id: (r) => r.id, name: (r) => r.name, vertical: (r) => r.vertical,
+      budget: (r) => r.budget, received: (r) => r.st.received, cost: (r) => r.st.totalCost,
+      profit: (r) => r.st.profitSoFar, due: (r) => r.st.due
+    });
+
+    document.getElementById('view-overview').innerHTML = `
+      <div class="view-head">
+        <div>
+          <h1>Company Cashflow Overview</h1>
+          <p class="view-sub">Live SDDL financial position across Building Construction, Design, Piling, Interior, and Warehouse operations.</p>
+        </div>
+        <div class="head-actions">
+          <select class="erp-select" id="ovVertical">
+            <option value="all" ${f.vertical === 'all' ? 'selected' : ''}>All 4 Verticals</option>
+            <option value="Building Construction" ${f.vertical === 'Building Construction' ? 'selected' : ''}>Building Construction</option>
+            <option value="Design" ${f.vertical === 'Design' ? 'selected' : ''}>Design Services</option>
+            <option value="Piling" ${f.vertical === 'Piling' ? 'selected' : ''}>Piling Contracts</option>
+            <option value="Interior" ${f.vertical === 'Interior' ? 'selected' : ''}>Interior Works</option>
+          </select>
+          <button class="util-btn" type="button" data-action="export-overview">Export CSV</button>
+          <button class="btn-primary" type="button" data-open-form="clientPayment">+ Client Payment</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card"><div class="kpi-label"><span>Client Receipts</span><span>INFLOW</span></div><div class="kpi-val pos">${fmtBDT(clientIn)}</div><div class="kpi-note">Across ${projs.length} projects</div></div>
+        <div class="kpi-card"><div class="kpi-label"><span>Material Sales</span><span class="badge pos">WIRED</span></div><div class="kpi-val pos">${fmtBDT(salesIn)}</div><div class="kpi-note">Warehouse sales received</div></div>
+        <div class="kpi-card"><div class="kpi-label"><span>Total Paid Out</span><span>OUTFLOW</span></div><div class="kpi-val">${fmtBDT(paidOut)}</div><div class="kpi-note">Site ${fmtBDT(projExp)} · Sup ${fmtBDT(supPay)} · Off ${fmtBDT(offExp)}</div></div>
+        <div class="kpi-card accent-pos"><div class="kpi-label"><span>Net Cash Position</span><span>BDT</span></div><div class="kpi-val ${netCash >= 0 ? 'pos' : 'neg'}">${fmtBDT(netCash)}</div><div class="kpi-note">Salaries counted once (1:1 synced)</div></div>
+        <div class="kpi-card accent-brand"><div class="kpi-label"><span>Warehouse Stock</span><span>ASSET</span></div><div class="kpi-val">${fmtBDT(totalStockVal)}</div><div class="kpi-note">Weighted-average valuation</div></div>
+        <div class="kpi-card accent-warn"><div class="kpi-label"><span>Pending Payables</span><span>ALERT</span></div><div class="kpi-val warn">${fmtBDT(supplierPayable + pendingSalary)}</div><div class="kpi-note">Suppliers ${fmtBDT(supplierPayable)} · Staff ${fmtBDT(pendingSalary)}</div></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Revenue &amp; Margin by SDDL Vertical</h2>
+            <span class="panel-meta">CONSTRUCTION · DESIGN · PILING · INTERIOR</span>
+          </div>
+          <div class="table-scroll">
+            <table class="ledger">
+              <thead><tr><th>Vertical</th><th class="num">Projects</th><th class="num">Received</th><th class="num">Direct Cost</th><th class="num">Net Margin</th></tr></thead>
+              <tbody>
+                ${verticals.map((v) => `
+                  <tr>
+                    <td><strong>${esc(v.name)}</strong></td>
+                    <td class="num">${v.count}</td>
+                    <td class="num pos">${fmtBDT(v.rev)}</td>
+                    <td class="num">${fmtBDT(v.cost)}</td>
+                    <td class="num ${v.net >= 0 ? 'pos' : 'neg'}"><strong>${fmtBDT(v.net)}</strong></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Branch Expense Breakdown</h2>
+            <span class="panel-meta">SHARIATPUR · MADARIPUR · WAREHOUSE</span>
+          </div>
+          <div class="table-scroll">
+            <table class="ledger">
+              <thead><tr><th>Branch / Location</th><th class="num">Overhead</th><th class="num">Synced Salary</th><th class="num">Total</th></tr></thead>
+              <tbody>
+                ${branchRows.map((b) => `
+                  <tr>
+                    <td><strong>${esc(b.office)}</strong></td>
+                    <td class="num">${fmtBDT(b.ovh)}</td>
+                    <td class="num">${fmtBDT(b.sal)}</td>
+                    <td class="num"><strong>${fmtBDT(b.total)}</strong></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td>Company Total</td>
+                  <td class="num">${fmtBDT(branchRows.reduce((s, b) => s + b.ovh, 0))}</td>
+                  <td class="num">${fmtBDT(branchRows.reduce((s, b) => s + b.sal, 0))}</td>
+                  <td class="num">${fmtBDT(branchRows.reduce((s, b) => s + b.total, 0))}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Project-Wise Ledger (Click Any Row for Work-Head Breakdown &amp; Receipts)</h2>
+          <span class="panel-meta">CLICK COLUMN HEADERS TO SORT</span>
+        </div>
+        <div class="table-scroll">
+          <table class="ledger">
+            <thead>
+              <tr>
+                ${thSort('overview', 'id', 'Code')}
+                ${thSort('overview', 'name', 'Project')}
+                ${thSort('overview', 'vertical', 'Vertical')}
+                ${thSort('overview', 'budget', 'Budget', true)}
+                ${thSort('overview', 'received', 'Received', true)}
+                ${thSort('overview', 'cost', 'Cost', true)}
+                ${thSort('overview', 'profit', 'Profit So Far', true)}
+                ${thSort('overview', 'due', 'Due', true)}
+              </tr>
+            </thead>
+            <tbody>
+              ${projRows.map((p) => `
+                <tr class="clickable" data-open-proj="${p.id}">
+                  <td class="mono">${p.id}</td>
+                  <td><strong>${esc(p.name)}</strong><div style="font-size:11.5px;color:var(--ink-muted);">${esc(p.location)}</div></td>
+                  <td><span class="badge ${p.kind === 'project' ? 'accent' : ''}">${esc(p.vertical)}</span></td>
+                  <td class="num">${fmtBDT(p.budget)}</td>
+                  <td class="num pos">${fmtBDT(p.st.received)}</td>
+                  <td class="num">
+                    <span class="prog-track" title="${p.st.budgetPct}% of budget"><span class="prog-fill ${p.st.budgetPct > 100 ? 'over' : ''}" style="width:${Math.min(100, p.st.budgetPct)}%"></span></span>
+                    ${fmtBDT(p.st.totalCost)}
+                  </td>
+                  <td class="num ${p.st.profitSoFar >= 0 ? 'pos' : 'neg'}"><strong>${fmtBDT(p.st.profitSoFar)}</strong></td>
+                  <td class="num">${fmtBDT(p.st.due)}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('ovVertical').addEventListener('change', (e) => {
+      state.filters.overview.vertical = e.target.value;
+      renderOverview();
+    });
+  }
+
+  function renderProjects() {
+    const f = state.filters.projects;
+    let usedFuzzy = false;
+    const filtered = state.projects.filter((p) => {
+      if (f.vertical !== 'all' && p.vertical !== f.vertical) return false;
+      if (f.status === 'active' && !p.active) return false;
+      if (f.q) {
+        const res = fuzzyScore(f.q, `${p.id} ${p.name} ${p.client} ${p.vertical} ${p.location} ${p.authPerson}`);
+        if (!res.matched) return false;
+        if (!res.exact) usedFuzzy = true;
+      }
+      return true;
+    }).map((p) => ({ ...p, st: projectStats(p) }));
+
+    const rows = sortRows('projects', filtered, {
+      id: (r) => r.id, name: (r) => r.name, vertical: (r) => r.vertical,
+      location: (r) => r.location, budget: (r) => r.budget, cost: (r) => r.st.totalCost
+    });
+
+    document.getElementById('view-projects').innerHTML = `
+      <div class="view-head">
+        <div>
+          <h1>Projects &amp; Service Contracts</h1>
+          <p class="view-sub">Manage Building Construction (8 Work Heads), Design, Piling, and Interior contracts.</p>
+        </div>
+        <div class="head-actions">
+          <button class="util-btn" type="button" data-action="export-projects">Export CSV</button>
+          <button class="btn-primary" type="button" data-open-form="project">+ New Project</button>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="search-box">
+          <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="search" id="projSearch" value="${esc(f.q)}" placeholder="Search project, client, location (typos ok: 'pilling', 'shariyatpur', 'inetrior')…">
+        </div>
+        <select class="erp-select" id="projVertical">
+          <option value="all" ${f.vertical === 'all' ? 'selected' : ''}>All Verticals</option>
+          <option value="Building Construction" ${f.vertical === 'Building Construction' ? 'selected' : ''}>Building Construction</option>
+          <option value="Design" ${f.vertical === 'Design' ? 'selected' : ''}>Design</option>
+          <option value="Piling" ${f.vertical === 'Piling' ? 'selected' : ''}>Piling</option>
+          <option value="Interior" ${f.vertical === 'Interior' ? 'selected' : ''}>Interior</option>
+        </select>
+        <select class="erp-select" id="projStatus">
+          <option value="active" ${f.status === 'active' ? 'selected' : ''}>Active Only</option>
+          <option value="all" ${f.status === 'all' ? 'selected' : ''}>Include Closed</option>
+        </select>
+        <button class="util-btn" type="button" id="projReset">Reset</button>
+        <div class="fuzzy-hint ${usedFuzzy ? 'show' : ''}">Typo-tolerant fuzzy match active for "${esc(f.q)}"</div>
+      </div>
+
+      <div class="panel">
+        <div class="table-scroll">
+          <table class="ledger">
+            <thead>
+              <tr>
+                ${thSort('projects', 'id', 'Code')}
+                ${thSort('projects', 'name', 'Project & Client')}
+                ${thSort('projects', 'vertical', 'Vertical')}
+                ${thSort('projects', 'location', 'Location')}
+                ${thSort('projects', 'budget', 'Contract Value', true)}
+                ${thSort('projects', 'cost', 'Spent', true)}
+                <th class="num">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rows.length ? rows.map((p) => `
+                <tr class="clickable" data-open-proj="${p.id}">
+                  <td class="mono">${p.id}</td>
+                  <td><strong>${esc(p.name)}</strong><div style="font-size:11.5px;color:var(--ink-muted);">Client: ${esc(p.client)} · In-charge: ${esc(p.authPerson)}</div></td>
+                  <td><span class="badge ${p.kind === 'project' ? 'accent' : ''}">${esc(p.vertical)}</span></td>
+                  <td>${esc(p.location)}</td>
+                  <td class="num">${fmtBDT(p.budget)}</td>
+                  <td class="num">${fmtBDT(p.st.totalCost)}</td>
+                  <td class="num"><button class="row-btn" type="button" data-open-proj="${p.id}">Open Ledger →</button></td>
+                </tr>
+              `).join('') : `<tr><td colspan="7" style="text-align:center;padding:28px;color:var(--ink-muted);">No matching projects found.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    bindSearchInput('projSearch', (v) => { state.filters.projects.q = v; renderProjects(); });
+    document.getElementById('projVertical').addEventListener('change', (e) => { state.filters.projects.vertical = e.target.value; renderProjects(); });
+    document.getElementById('projStatus').addEventListener('change', (e) => { state.filters.projects.status = e.target.value; renderProjects(); });
+    document.getElementById('projReset').addEventListener('click', () => { state.filters.projects = { q: '', vertical: 'all', status: 'active' }; renderProjects(); });
+  }
+
+  function renderProjectDetail() {
+    const p = getProject(state.selectedProjectId) || state.projects[0];
+    const st = projectStats(p);
+    const pays = state.clientPayments.filter((c) => c.projectId === p.id).sort((a, b) => b.date.localeCompare(a.date));
+    const exps = state.projectExpenses.filter((e) => e.projectId === p.id);
+    const purs = state.purchases.filter((x) => x.projectId === p.id);
+
+    // Aggregate by Work Head (Parent -> Child)
+    const headMap = new Map();
+    for (const e of exps) {
+      const k = `${e.parent} → ${e.child}`;
+      headMap.set(k, (headMap.get(k) || 0) + e.amount);
+    }
+    for (const pr of purs) {
+      const k = pr.category || 'Civil Work → Materials';
+      headMap.set(k, (headMap.get(k) || 0) + purchaseTotal(pr));
+    }
+    if (st.siteSal > 0) headMap.set('HR → Site Staff Salaries (Snapshotted)', st.siteSal);
+    const breakdown = Array.from(headMap.entries()).sort((a, b) => b[1] - a[1]);
+
+    document.getElementById('view-project-detail').innerHTML = `
+      <div class="view-head">
+        <div>
+          <h1>${p.id} · ${esc(p.name)}</h1>
+          <p class="view-sub">${esc(p.vertical)} (${p.kind === 'project' ? '8 Work Heads — Leaf Enforced' : 'Direct Service'}) · ${esc(p.location)} · ${esc(p.authPerson)} (${esc(p.authPhone)})</p>
+        </div>
+        <div class="head-actions">
+          <button class="util-btn" type="button" data-nav="projects">← All Projects</button>
+          <button class="util-btn" type="button" data-open-form="projectExpense" data-preset-proj="${p.id}">+ Expense / Labor</button>
+          <button class="btn-primary" type="button" data-open-form="clientPayment" data-preset-proj="${p.id}">+ Client Payment</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card"><div class="kpi-label"><span>Contract Budget</span></div><div class="kpi-val">${fmtBDT(p.budget)}</div></div>
+        <div class="kpi-card"><div class="kpi-label"><span>Client Received</span></div><div class="kpi-val pos">${fmtBDT(st.received)}</div></div>
+        <div class="kpi-card"><div class="kpi-label"><span>Due From Client</span></div><div class="kpi-val">${fmtBDT(st.due)}</div></div>
+        <div class="kpi-card"><div class="kpi-label"><span>Total Project Cost</span></div><div class="kpi-val">${fmtBDT(st.totalCost)}</div><div class="kpi-note">Exp ${fmtBDT(st.directExp)} · Pur ${fmtBDT(st.purCost)} · HR ${fmtBDT(st.siteSal)}</div></div>
+        <div class="kpi-card accent-pos"><div class="kpi-label"><span>Profit So Far</span></div><div class="kpi-val ${st.profitSoFar >= 0 ? 'pos' : 'neg'}">${fmtBDT(st.profitSoFar)}</div></div>
+        <div class="kpi-card accent-brand"><div class="kpi-label"><span>Profit When Paid</span></div><div class="kpi-val">${fmtBDT(st.profitFull)}</div></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Revenue Installments &amp; A4 Receipts</h2>
+            <span class="panel-meta">${pays.length} PAYMENTS</span>
+          </div>
+          <div class="table-scroll">
+            <table class="ledger">
+              <thead><tr><th>Date</th><th>Type</th><th>Method</th><th class="num">Amount</th><th class="num">Receipt</th></tr></thead>
+              <tbody>
+                ${pays.length ? pays.map((c) => `
+                  <tr>
+                    <td class="mono">${c.date}</td>
+                    <td><span class="badge ${c.type === 'Advance' ? 'accent' : 'pos'}">${c.type}</span></td>
+                    <td>${esc(c.method)}<div style="font-size:11px;color:var(--ink-muted);">${esc(c.note)}</div></td>
+                    <td class="num pos"><strong>${fmtBDT(c.amount)}</strong></td>
+                    <td class="num"><button class="row-btn" type="button" data-print-receipt="${c.id}">A4 Receipt</button></td>
+                  </tr>
+                `).join('') : `<tr><td colspan="5" style="text-align:center;padding:20px;color:var(--ink-muted);">No payments yet.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Expenditure by Work Head (Materials &amp; Labor)</h2>
+            <span class="panel-meta">2-LEVEL LEAF TOTALS</span>
+          </div>
+          <div class="table-scroll">
+            <table class="ledger">
+              <thead><tr><th>Work Head → Sub-Category</th><th class="num">Amount</th></tr></thead>
+              <tbody>
+                ${breakdown.length ? breakdown.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num"><strong>${fmtBDT(v)}</strong></td></tr>`).join('') : `<tr><td colspan="2" style="text-align:center;padding:20px;color:var(--ink-muted);">No costs recorded yet.</td></tr>`}
+              </tbody>
+              <tfoot><tr><td>Total Project Cost</td><td class="num">${fmtBDT(st.totalCost)}</td></tr></tfoot>
+            </table>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderClientPayments() {
+    const f = state.filters.clientPayments;
+    let usedFuzzy = false;
+    const filtered = state.clientPayments.filter((c) => {
+      const p = getProject(c.projectId);
+      if (f.projectId !== 'all' && c.projectId !== f.projectId) return false;
+      if (f.type !== 'all' && c.type !== f.type) return false;
+      if (f.method !== 'all' && c.method !== f.method) return false;
+      if (f.from && c.date < f.from) return false;
+      if (f.to && c.date > f.to) return false;
+      if (f.q) {
+        const res = fuzzyScore(f.q, `${c.id} ${p?.name || ''} ${p?.client || ''} ${c.type} ${c.method} ${c.signatory} ${c.note}`);
+        if (!res.matched) return false;
+        if (!res.exact) usedFuzzy = true;
+      }
+      return true;
+    });
+    const rows = sortRows('clientPayments', filtered, {
+      date: (r) => r.date, id: (r) => r.id, project: (r) => getProject(r.projectId)?.name || '',
+      type: (r) => r.type, amount: (r) => r.amount
+    });
+    const total = rows.reduce((s, r) => s + r.amount, 0);
+
+    document.getElementById('view-client-payments').innerHTML = `
+      <div class="view-head">
+        <div><h1>Client Payments &amp; Money Receipts</h1><p class="view-sub">Track contract installments by project, payment type, and standardized banking/MFS channel.</p></div>
+        <div class="head-actions">
+          <button class="util-btn" type="button" data-action="export-client-payments">Export CSV</button>
+          <button class="btn-primary" type="button" data-open-form="clientPayment">+ Record Payment</button>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="search-box">
+          <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="search" id="cpSearch" value="${esc(f.q)}" placeholder="Fuzzy search client, project, note, 'bkash', 'cheq'…">
+        </div>
+        <select class="erp-select" id="cpProj">
+          <option value="all">All Projects</option>
+          ${state.projects.map((p) => `<option value="${p.id}" ${f.projectId === p.id ? 'selected' : ''}>${p.id} · ${esc(p.client)}</option>`).join('')}
+        </select>
+        <select class="erp-select" id="cpType">
+          <option value="all">All Types</option>
+          ${['Advance', 'Running', 'Final', 'Other'].map((t) => `<option value="${t}" ${f.type === t ? 'selected' : ''}>${t}</option>`).join('')}
+        </select>
+        <select class="erp-select" id="cpMethod">
+          <option value="all">All Methods</option>
+          ${PAYMENT_METHODS.map((m) => `<option value="${m}" ${f.method === m ? 'selected' : ''}>${m}</option>`).join('')}
+        </select>
+        <input class="erp-input" type="date" id="cpFrom" value="${f.from}" title="From date">
+        <input class="erp-input" type="date" id="cpTo" value="${f.to}" title="To date">
+        <button class="util-btn" type="button" id="cpReset">Reset</button>
+        <div class="fuzzy-hint ${usedFuzzy ? 'show' : ''}">Typo-tolerant fuzzy match active for "${esc(f.q)}"</div>
+      </div>
+
+      <div class="panel">
+        <div class="table-scroll">
+          <table class="ledger">
+            <thead><tr>${thSort('clientPayments', 'date', 'Date')}${thSort('clientPayments', 'id', 'Receipt')}${thSort('clientPayments', 'project', 'Project')}${thSort('clientPayments', 'type', 'Type')}<th>Method &amp; Signatory</th>${thSort('clientPayments', 'amount', 'Amount', true)}<th class="num">Action</th></tr></thead>
+            <tbody>
+              ${rows.map((c) => {
+                const p = getProject(c.projectId);
+                return `
+                  <tr>
+                    <td class="mono">${c.date}</td>
+                    <td class="mono">${c.id}</td>
+                    <td><strong>${esc(p?.name || c.projectId)}</strong><div style="font-size:11px;color:var(--ink-muted);">${esc(c.note)}</div></td>
+                    <td><span class="badge ${c.type === 'Advance' ? 'accent' : 'pos'}">${c.type}</span></td>
+                    <td>${esc(c.method)}<div style="font-size:11px;color:var(--ink-muted);">${esc(c.signatory)}</div></td>
+                    <td class="num pos"><strong>${fmtBDT(c.amount)}</strong></td>
+                    <td class="num"><button class="row-btn" type="button" data-print-receipt="${c.id}">Print A4</button></td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+            <tfoot><tr><td colspan="5">Total for active filters (${rows.length} receipts)</td><td class="num pos">${fmtBDT(total)}</td><td></td></tr></tfoot>
+          </table>
+        </div>
+      </div>
+    `;
+
+    bindSearchInput('cpSearch', (v) => { state.filters.clientPayments.q = v; renderClientPayments(); });
+    ['cpProj:projectId', 'cpType:type', 'cpMethod:method', 'cpFrom:from', 'cpTo:to'].forEach((pair) => {
+      const [id, key] = pair.split(':');
+      document.getElementById(id).addEventListener('change', (e) => { state.filters.clientPayments[key] = e.target.value; renderClientPayments(); });
+    });
+    document.getElementById('cpReset').addEventListener('click', () => { state.filters.clientPayments = { q: '', projectId: 'all', type: 'all', method: 'all', from: '', to: '' }; renderClientPayments(); });
+  }
+
+  function renderPurchases() {
+    const f = state.filters.purchases;
+    let usedFuzzy = false;
+    const filtered = state.purchases.filter((p) => {
+      const sup = getSupplier(p.supplierId);
+      const proj = p.projectId ? getProject(p.projectId) : null;
+      const matNames = p.items.map((it) => getMaterial(it.materialId)?.name || '').join(' ');
+      if (f.projectId === 'stock' && p.projectId) return false;
+      if (f.projectId !== 'all' && f.projectId !== 'stock' && p.projectId !== f.projectId) return false;
+      if (f.supplierId !== 'all' && p.supplierId !== f.supplierId) return false;
+      if (f.from && p.date < f.from) return false;
+      if (f.to && p.date > f.to) return false;
+      if (f.q) {
+        const res = fuzzyScore(f.q, `${p.id} ${sup?.name || ''} ${proj?.name || 'warehouse stock'} ${p.category} ${matNames} ${p.notes}`);
+        if (!res.matched) return false;
+        if (!res.exact) usedFuzzy = true;
+      }
+      return true;
+    });
+
+    const rows = sortRows('purchases', filtered, {
+      date: (r) => r.date, id: (r) => r.id, supplier: (r) => getSupplier(r.supplierId)?.name || '',
+      amount: (r) => purchaseTotal(r)
+    });
+
+    document.getElementById('view-purchases').innerHTML = `
+      <div class="view-head">
+        <div><h1>Purchases &amp; Material Procurement</h1><p class="view-sub">Buy directly for a site project or into Central Warehouse stock. Protected by atomic stock delete-blocker.</p></div>
+        <div class="head-actions">
+          <button class="util-btn" type="button" data-action="export-purchases">Export CSV</button>
+          <button class="btn-primary" type="button" data-open-form="purchase">+ New Purchase</button>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="search-box">
+          <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="search" id="purSearch" value="${esc(f.q)}" placeholder="Fuzzy search material ('sylht', 'semnt', 'guna', 'khoa'), invoice, supplier…">
+        </div>
+        <select class="erp-select" id="purProj">
+          <option value="all">All Scopes</option>
+          <option value="stock" ${f.projectId === 'stock' ? 'selected' : ''}>Warehouse Stock Only</option>
+          ${state.projects.map((p) => `<option value="${p.id}" ${f.projectId === p.id ? 'selected' : ''}>${p.id} · ${esc(p.client)}</option>`).join('')}
+        </select>
+        <select class="erp-select" id="purSup">
+          <option value="all">All Suppliers</option>
+          ${state.suppliers.map((s) => `<option value="${s.id}" ${f.supplierId === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
+        </select>
+        <button class="util-btn" type="button" id="purReset">Reset</button>
+        <div class="fuzzy-hint ${usedFuzzy ? 'show' : ''}">Typo-tolerant fuzzy match active for "${esc(f.q)}"</div>
+      </div>
+
+      <div class="panel">
+        <div class="table-scroll">
+          <table class="ledger">
+            <thead><tr>${thSort('purchases', 'date', 'Date')}${thSort('purchases', 'id', 'Invoice')}${thSort('purchases', 'supplier', 'Supplier')}<th>Scope &amp; Items</th>${thSort('purchases', 'amount', 'Total', true)}<th class="num">Action</th></tr></thead>
+            <tbody>
+              ${rows.map((p) => {
+                const sup = getSupplier(p.supplierId);
+                const proj = p.projectId ? getProject(p.projectId) : null;
+                const itemSummary = p.items.map((it) => `${getMaterial(it.materialId)?.name} (${it.qty})`).join(', ');
+                return `
+                  <tr>
+                    <td class="mono">${p.date}</td>
+                    <td class="mono">${p.id}</td>
+                    <td><strong>${esc(sup?.name)}</strong></td>
+                    <td>
+                      <span class="badge ${proj ? 'accent' : ''}">${proj ? `${proj.id} · ${esc(p.category || 'Site')}` : 'Central Warehouse Stock'}</span>
+                      <div style="font-size:11.5px;color:var(--ink-muted);margin-top:3px;">${esc(itemSummary)}</div>
+                    </td>
+                    <td class="num"><strong>${fmtBDT(purchaseTotal(p))}</strong></td>
+                    <td class="num"><button class="row-btn danger" type="button" data-del-purchase="${p.id}">Delete</button></td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+            <tfoot><tr><td colspan="4">Total Purchases (${rows.length})</td><td class="num">${fmtBDT(rows.reduce((s, p) => s + purchaseTotal(p), 0))}</td><td></td></tr></tfoot>
+          </table>
+        </div>
+      </div>
+    `;
+
+    bindSearchInput('purSearch', (v) => { state.filters.purchases.q = v; renderPurchases(); });
+    document.getElementById('purProj').addEventListener('change', (e) => { state.filters.purchases.projectId = e.target.value; renderPurchases(); });
+    document.getElementById('purSup').addEventListener('change', (e) => { state.filters.purchases.supplierId = e.target.value; renderPurchases(); });
+    document.getElementById('purReset').addEventListener('click', () => { state.filters.purchases = { q: '', projectId: 'all', supplierId: 'all', from: '', to: '' }; renderPurchases(); });
+  }
+
+  function renderStock() {
+    const f = state.filters.stock;
+    let usedFuzzy = false;
+    const raw = computeStockRows().filter((r) => {
+      if (!f.showZero && r.inStock <= 0) return false;
+      if (f.q) {
+        const res = fuzzyScore(f.q, `${r.name} ${r.unit} ${r.workHead}`);
+        if (!res.matched) return false;
+        if (!res.exact) usedFuzzy = true;
+      }
+      return true;
+    });
+    const rows = sortRows('stock', raw, {
+      name: (r) => r.name, bought: (r) => r.boughtQty, sold: (r) => r.soldQty,
+      inStock: (r) => r.inStock, avgRate: (r) => r.avgRate, value: (r) => r.value
+    });
+
+    document.getElementById('view-stock').innerHTML = `
+      <div class="view-head">
+        <div><h1>Warehouse Stock Ledger</h1><p class="view-sub">Weighted-average valuation across all SDDL civil materials (Rod, Cement, Stone, Brick Chips, Bricks, Sylhet/Local/Vite Sand, 22 No. Guna).</p></div>
+        <div class="head-actions">
+          <button class="util-btn" type="button" data-action="export-stock">Export CSV</button>
+          <button class="util-btn" type="button" data-open-form="sale">Sell Stock</button>
+          <button class="btn-primary" type="button" data-open-form="purchase">+ Buy Stock</button>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="search-box">
+          <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="search" id="stkSearch" value="${esc(f.q)}" placeholder="Fuzzy search material (try 'sylht', 'vitay', 'bhiti', 'khoa', 'semnt', 'guna')…">
+        </div>
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-secondary);">
+          <input type="checkbox" id="stkZero" ${f.showZero ? 'checked' : ''}> Include zero-balance items
+        </label>
+        <div class="fuzzy-hint ${usedFuzzy ? 'show' : ''}">Typo-tolerant fuzzy match active for "${esc(f.q)}"</div>
+      </div>
+
+      <div class="panel">
+        <div class="table-scroll">
+          <table class="ledger">
+            <thead>
+              <tr>
+                ${thSort('stock', 'name', 'Material')}
+                <th>Unit</th>
+                ${thSort('stock', 'bought', 'Bought', true)}
+                ${thSort('stock', 'sold', 'Sold', true)}
+                ${thSort('stock', 'inStock', 'In Stock', true)}
+                ${thSort('stock', 'avgRate', 'Weighted Avg Rate', true)}
+                ${thSort('stock', 'value', 'Stock Value', true)}
+              </tr>
+            </thead>
+            <tbody>
+              ${rows.map((r) => `
+                <tr>
+                  <td><strong>${esc(r.name)}</strong></td>
+                  <td class="mono">${esc(r.unit)}</td>
+                  <td class="num">${fmtQty(r.boughtQty)}</td>
+                  <td class="num">${fmtQty(r.soldQty)}</td>
+                  <td class="num ${r.inStock < state.settings.lowStockThreshold ? 'warn' : 'pos'}"><strong>${fmtQty(r.inStock)}</strong></td>
+                  <td class="num">${fmtBDT(r.avgRate)}</td>
+                  <td class="num"><strong>${fmtBDT(r.value)}</strong></td>
+                </tr>
+              `).join('')}
+            </tbody>
+            <tfoot><tr><td colspan="6">Total Warehouse Stock Valuation</td><td class="num">${fmtBDT(rows.reduce((s, r) => s + r.value, 0))}</td></tr></tfoot>
+          </table>
+        </div>
+      </div>
+    `;
+
+    bindSearchInput('stkSearch', (v) => { state.filters.stock.q = v; renderStock(); });
+    document.getElementById('stkZero').addEventListener('change', (e) => { state.filters.stock.showZero = e.target.checked; renderStock(); });
+  }
+
+  function renderSupplierPayments() {
+    const f = state.filters.supplierPayments;
+    let usedFuzzy = false;
+    const rows = state.supplierPayments.filter((sp) => {
+      const sup = getSupplier(sp.supplierId);
+      if (f.supplierId !== 'all' && sp.supplierId !== f.supplierId) return false;
+      if (f.method !== 'all' && sp.method !== f.method) return false;
+      if (f.q) {
+        const res = fuzzyScore(f.q, `${sp.id} ${sup?.name || ''} ${sp.purchaseId} ${sp.method} ${sp.note}`);
+        if (!res.matched) return false;
+        if (!res.exact) usedFuzzy = true;
+      }
+      return true;
+    });
+
+    document.getElementById('view-supplier-payments').innerHTML = `
+      <div class="view-head">
+        <div><h1>Supplier Payments</h1><p class="view-sub">Disbursements to material vendors against purchase invoices.</p></div>
+        <div class="head-actions"><button class="btn-primary" type="button" data-open-form="supplierPayment">+ Pay Supplier</button></div>
+      </div>
+      <div class="toolbar">
+        <div class="search-box">
+          <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="search" id="spSearch" value="${esc(f.q)}" placeholder="Fuzzy search supplier, invoice, method…">
+        </div>
+        <select class="erp-select" id="spSup">
+          <option value="all">All Suppliers</option>
+          ${state.suppliers.map((s) => `<option value="${s.id}" ${f.supplierId === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
+        </select>
+        <select class="erp-select" id="spMethod">
+          <option value="all">All Methods</option>
+          ${PAYMENT_METHODS.map((m) => `<option value="${m}" ${f.method === m ? 'selected' : ''}>${m}</option>`).join('')}
+        </select>
+        <div class="fuzzy-hint ${usedFuzzy ? 'show' : ''}">Typo-tolerant fuzzy match active for "${esc(f.q)}"</div>
+      </div>
+      <div class="panel">
+        <div class="table-scroll">
+          <table class="ledger">
+            <thead><tr><th>Date</th><th>Supplier</th><th>Against Purchase</th><th>Method</th><th>Note</th><th class="num">Amount</th></tr></thead>
+            <tbody>
+              ${rows.map((sp) => `
+                <tr>
+                  <td class="mono">${sp.date}</td>
+                  <td><strong>${esc(getSupplier(sp.supplierId)?.name)}</strong></td>
+                  <td class="mono">${sp.purchaseId || '—'}</td>
+                  <td>${esc(sp.method)}</td>
+                  <td>${esc(sp.note)}</td>
+                  <td class="num"><strong>${fmtBDT(sp.amount)}</strong></td>
+                </tr>
+              `).join('')}
+            </tbody>
+            <tfoot><tr><td colspan="5">Total Paid to Suppliers</td><td class="num">${fmtBDT(rows.reduce((s, r) => s + r.amount, 0))}</td></tr></tfoot>
+          </table>
+        </div>
+      </div>
+    `;
+
+    bindSearchInput('spSearch', (v) => { state.filters.supplierPayments.q = v; renderSupplierPayments(); });
+    document.getElementById('spSup').addEventListener('change', (e) => { state.filters.supplierPayments.supplierId = e.target.value; renderSupplierPayments(); });
+    document.getElementById('spMethod').addEventListener('change', (e) => { state.filters.supplierPayments.method = e.target.value; renderSupplierPayments(); });
+  }
+
+  function renderSales() {
+    const f = state.filters.sales;
+    let usedFuzzy = false;
+    const rows = state.sales.filter((s) => {
+      const cus = getCustomer(s.customerId);
+      const due = saleDue(s);
+      if (f.customerId !== 'all' && s.customerId !== f.customerId) return false;
+      if (f.status === 'due' && due <= 0) return false;
+      if (f.status === 'paid' && due > 0) return false;
+      if (f.q) {
+        const mats = s.items.map((it) => getMaterial(it.materialId)?.name || '').join(' ');
+        const res = fuzzyScore(f.q, `${s.id} ${cus?.name || ''} ${mats} ${s.notes}`);
+        if (!res.matched) return false;
+        if (!res.exact) usedFuzzy = true;
+      }
+      return true;
+    });
+
+    document.getElementById('view-sales').innerHTML = `
+      <div class="view-head">
+        <div><h1>Material Sales (Integrated with Stock &amp; Cashflow)</h1><p class="view-sub">Enforces <code>tracks_stock</code> live against warehouse inventory and feeds directly into Company Cashflow.</p></div>
+        <div class="head-actions">
+          <button class="util-btn" type="button" data-action="export-sales">Export CSV</button>
+          <button class="btn-primary" type="button" data-open-form="sale">+ New Sale</button>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="search-box">
+          <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="search" id="salSearch" value="${esc(f.q)}" placeholder="Fuzzy search customer, material, ref…">
+        </div>
+        <select class="erp-select" id="salCus">
+          <option value="all">All Customers</option>
+          ${state.customers.map((c) => `<option value="${c.id}" ${f.customerId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+        </select>
+        <select class="erp-select" id="salStatus">
+          <option value="all" ${f.status === 'all' ? 'selected' : ''}>All Payment States</option>
+          <option value="due" ${f.status === 'due' ? 'selected' : ''}>Has Due Balance</option>
+          <option value="paid" ${f.status === 'paid' ? 'selected' : ''}>Fully Paid</option>
+        </select>
+        <div class="fuzzy-hint ${usedFuzzy ? 'show' : ''}">Typo-tolerant fuzzy match active for "${esc(f.q)}"</div>
+      </div>
+
+      <div class="panel">
+        <div class="table-scroll">
+          <table class="ledger">
+            <thead><tr><th>Date</th><th>Ref</th><th>Customer</th><th>Items Sold</th><th class="num">Net</th><th class="num">Received</th><th class="num">Due</th><th class="num">Action</th></tr></thead>
+            <tbody>
+              ${rows.map((s) => {
+                const due = saleDue(s);
+                const mats = s.items.map((it) => `${getMaterial(it.materialId)?.name} (${it.qty})`).join(', ');
+                return `
+                  <tr>
+                    <td class="mono">${s.date}</td>
+                    <td class="mono">${s.id}</td>
+                    <td><strong>${esc(getCustomer(s.customerId)?.name)}</strong></td>
+                    <td>${esc(mats)}</td>
+                    <td class="num">${fmtBDT(saleNet(s))}</td>
+                    <td class="num pos">${fmtBDT(saleReceived(s))}</td>
+                    <td class="num ${due > 0 ? 'neg' : 'pos'}"><strong>${fmtBDT(due)}</strong></td>
+                    <td class="num">${due > 0 ? `<button class="row-btn" type="button" data-collect-sale="${s.id}">+ Collect</button>` : `<span class="badge pos">Settled</span>`}</td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    bindSearchInput('salSearch', (v) => { state.filters.sales.q = v; renderSales(); });
+    document.getElementById('salCus').addEventListener('change', (e) => { state.filters.sales.customerId = e.target.value; renderSales(); });
+    document.getElementById('salStatus').addEventListener('change', (e) => { state.filters.sales.status = e.target.value; renderSales(); });
+  }
+
+  function renderProjectExpenses() {
+    const f = state.filters.projectExpenses;
+    let usedFuzzy = false;
+    const allHeads = [...Object.keys(EXPENSE_TREE.project), ...Object.keys(EXPENSE_TREE.direct)];
+    const filtered = state.projectExpenses.filter((e) => {
+      const p = getProject(e.projectId);
+      if (f.projectId !== 'all' && e.projectId !== f.projectId) return false;
+      if (f.workHead !== 'all' && e.parent !== f.workHead) return false;
+      if (f.from && e.date < f.from) return false;
+      if (f.to && e.date > f.to) return false;
+      if (f.q) {
+        const res = fuzzyScore(f.q, `${p?.name || ''} ${e.parent} ${e.child} ${e.desc} ${e.paidTo} ${e.method}`);
+        if (!res.matched) return false;
+        if (!res.exact) usedFuzzy = true;
+      }
+      return true;
+    });
+    const rows = sortRows('projectExpenses', filtered, {
+      date: (r) => r.date, project: (r) => getProject(r.projectId)?.name || '',
+      head: (r) => `${r.parent} ${r.child}`, amount: (r) => r.amount
+    });
+
+    document.getElementById('view-project-expenses').innerHTML = `
+      <div class="view-head">
+        <div><h1>Project Expenses &amp; Site Labor (Mistri)</h1><p class="view-sub">2-level Work Head tracking (Civil, Electrical, Plumbing, Tiles, Paint, Carpenter, Thai + S.S., Grill, Piling &amp; Design).</p></div>
+        <div class="head-actions">
+          <button class="util-btn" type="button" data-action="export-project-expenses">Export CSV</button>
+          <button class="btn-primary" type="button" data-open-form="projectExpense">+ New Expense / Labor</button>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="search-box">
+          <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="search" id="peSearch" value="${esc(f.q)}" placeholder="Fuzzy search (try 'mestion', 'mistri', 'guna', 'electrcal', 'pluming', 'pilling')…">
+        </div>
+        <select class="erp-select" id="peProj">
+          <option value="all">All Projects</option>
+          ${state.projects.map((p) => `<option value="${p.id}" ${f.projectId === p.id ? 'selected' : ''}>${p.id} · ${esc(p.client)}</option>`).join('')}
+        </select>
+        <select class="erp-select" id="peHead">
+          <option value="all">All Work Heads</option>
+          ${allHeads.map((h) => `<option value="${h}" ${f.workHead === h ? 'selected' : ''}>${esc(h)}</option>`).join('')}
+        </select>
+        <button class="util-btn" type="button" id="peReset">Reset</button>
+        <div class="fuzzy-hint ${usedFuzzy ? 'show' : ''}">Typo-tolerant fuzzy match active for "${esc(f.q)}"</div>
+      </div>
+
+      <div class="panel">
+        <div class="table-scroll">
+          <table class="ledger">
+            <thead><tr>${thSort('projectExpenses', 'date', 'Date')}${thSort('projectExpenses', 'project', 'Project')}${thSort('projectExpenses', 'head', 'Work Head → Leaf')}<th>Description &amp; Paid To</th><th>Method</th>${thSort('projectExpenses', 'amount', 'Amount', true)}</tr></thead>
+            <tbody>
+              ${rows.map((e) => `
+                <tr>
+                  <td class="mono">${e.date}</td>
+                  <td><strong>${esc(getProject(e.projectId)?.name)}</strong></td>
+                  <td><span class="badge accent">${esc(e.parent)}</span> → <strong>${esc(e.child)}</strong></td>
+                  <td>${esc(e.desc)}<div style="font-size:11px;color:var(--ink-muted);">Paid to: ${esc(e.paidTo)}</div></td>
+                  <td>${esc(e.method)}</td>
+                  <td class="num"><strong>${fmtBDT(e.amount)}</strong></td>
+                </tr>
+              `).join('')}
+            </tbody>
+            <tfoot><tr><td colspan="5">Total Site &amp; Direct Expenses (${rows.length})</td><td class="num">${fmtBDT(rows.reduce((s, r) => s + r.amount, 0))}</td></tr></tfoot>
+          </table>
+        </div>
+      </div>
+    `;
+
+    bindSearchInput('peSearch', (v) => { state.filters.projectExpenses.q = v; renderProjectExpenses(); });
+    document.getElementById('peProj').addEventListener('change', (e) => { state.filters.projectExpenses.projectId = e.target.value; renderProjectExpenses(); });
+    document.getElementById('peHead').addEventListener('change', (e) => { state.filters.projectExpenses.workHead = e.target.value; renderProjectExpenses(); });
+    document.getElementById('peReset').addEventListener('click', () => { state.filters.projectExpenses = { q: '', projectId: 'all', workHead: 'all', from: '', to: '' }; renderProjectExpenses(); });
+  }
+
+  function renderOfficeExpenses() {
+    const f = state.filters.officeExpenses;
+    let usedFuzzy = false;
+    const filtered = state.officeExpenses.filter((o) => {
+      if (f.office !== 'all' && o.office !== f.office) return false;
+      if (f.category !== 'all' && o.category !== f.category) return false;
+      if (f.q) {
+        const res = fuzzyScore(f.q, `${o.office} ${o.category} ${o.desc} ${o.method}`);
+        if (!res.matched) return false;
+        if (!res.exact) usedFuzzy = true;
+      }
+      return true;
+    });
+    const rows = sortRows('officeExpenses', filtered, {
+      date: (r) => r.date, office: (r) => r.office, category: (r) => r.category, amount: (r) => r.amount
+    });
+
+    document.getElementById('view-office-expenses').innerHTML = `
+      <div class="view-head">
+        <div><h1>Office &amp; Branch Expenses</h1><p class="view-sub">Shariatpur Office, Madaripur Office, and Central Warehouse overhead. Salary rows auto-sync 1:1 from HR and are locked against double-editing.</p></div>
+        <div class="head-actions"><button class="btn-primary" type="button" data-open-form="officeExpense">+ New Office Expense</button></div>
+      </div>
+
+      <div class="toolbar">
+        <div class="search-box">
+          <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="search" id="oeSearch" value="${esc(f.q)}" placeholder="Fuzzy search (try 'shariyatpur', 'madaripor', 'godown', 'salry', 'rent')…">
+        </div>
+        <select class="erp-select" id="oeOffice">
+          <option value="all">All Branches</option>
+          ${OFFICES.map((o) => `<option value="${o}" ${f.office === o ? 'selected' : ''}>${o}</option>`).join('')}
+        </select>
+        <select class="erp-select" id="oeCat">
+          <option value="all">All Categories</option>
+          ${OFFICE_EXP_CATEGORIES.map((c) => `<option value="${c}" ${f.category === c ? 'selected' : ''}>${c}</option>`).join('')}
+        </select>
+        <button class="util-btn" type="button" id="oeReset">Reset</button>
+        <div class="fuzzy-hint ${usedFuzzy ? 'show' : ''}">Typo-tolerant fuzzy match active for "${esc(f.q)}"</div>
+      </div>
+
+      <div class="panel">
+        <div class="table-scroll">
+          <table class="ledger">
+            <thead><tr>${thSort('officeExpenses', 'date', 'Date')}${thSort('officeExpenses', 'office', 'Branch')}${thSort('officeExpenses', 'category', 'Category')}<th>Description</th><th>Method</th>${thSort('officeExpenses', 'amount', 'Amount', true)}<th class="num">Lock</th></tr></thead>
+            <tbody>
+              ${rows.map((o) => `
+                <tr>
+                  <td class="mono">${o.date}</td>
+                  <td><strong>${esc(o.office)}</strong></td>
+                  <td><span class="badge ${o.salaryPaymentId ? 'accent' : ''}">${esc(o.category)}</span></td>
+                  <td>${esc(o.desc)}</td>
+                  <td>${esc(o.method)}</td>
+                  <td class="num"><strong>${fmtBDT(o.amount)}</strong></td>
+                  <td class="num">${o.salaryPaymentId ? `<span class="badge warn" title="Managed by HR SalaryPayment ${o.salaryPaymentId}">HR Locked</span>` : `<span class="badge">Editable</span>`}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+            <tfoot><tr><td colspan="5">Total Office Expenses &amp; Synced Salaries</td><td class="num">${fmtBDT(rows.reduce((s, r) => s + r.amount, 0))}</td><td></td></tr></tfoot>
+          </table>
+        </div>
+      </div>
+    `;
+
+    bindSearchInput('oeSearch', (v) => { state.filters.officeExpenses.q = v; renderOfficeExpenses(); });
+    document.getElementById('oeOffice').addEventListener('change', (e) => { state.filters.officeExpenses.office = e.target.value; renderOfficeExpenses(); });
+    document.getElementById('oeCat').addEventListener('change', (e) => { state.filters.officeExpenses.category = e.target.value; renderOfficeExpenses(); });
+    document.getElementById('oeReset').addEventListener('click', () => { state.filters.officeExpenses = { q: '', office: 'all', category: 'all', from: '', to: '' }; renderOfficeExpenses(); });
+  }
+
+  function renderHR() {
+    const f = state.filters.hr;
+    const emp = getEmp(state.selectedEmpId) || state.employees[0];
+    const es = empStats(emp);
+
+    const tabsHtml = `
+      <div class="subtabs" role="tablist">
+        <button class="subtab" type="button" data-hr-tab="employees" aria-selected="${state.hrTab === 'employees'}">Employees &amp; Ledger (${state.employees.length})</button>
+        <button class="subtab" type="button" data-hr-tab="payments" aria-selected="${state.hrTab === 'payments'}">Salary Payments (${state.salaryPayments.length})</button>
+        <button class="subtab" type="button" data-hr-tab="absences" aria-selected="${state.hrTab === 'absences'}">Absences (${state.absences.length})</button>
+        <button class="subtab" type="button" data-hr-tab="adjustments" aria-selected="${state.hrTab === 'adjustments'}">Deductions &amp; Bonuses (${state.adjustments.length})</button>
+      </div>
+    `;
+
+    let bodyHtml = '';
+    if (state.hrTab === 'employees') {
+      let usedFuzzy = false;
+      const emps = state.employees.filter((e) => {
+        const assign = e.assignType === 'office' ? e.office : (getProject(e.projectId)?.name || e.projectId);
+        if (f.q) {
+          const res = fuzzyScore(f.q, `${e.name} ${e.designation} ${assign} ${e.phone}`);
+          if (!res.matched) return false;
+          if (!res.exact) usedFuzzy = true;
+        }
+        return true;
+      });
+      bodyHtml = `
+        <div class="toolbar">
+          <div class="search-box">
+            <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="search" id="hrSearch" value="${esc(f.q)}" placeholder="Fuzzy search employee, designation, branch (e.g. 'shariyatpur', 'engneer')…">
+          </div>
+          <button class="util-btn" type="button" data-open-form="absence">+ Log Absence</button>
+          <button class="util-btn" type="button" data-open-form="adjustment">+ Deduction / Bonus</button>
+          <button class="btn-primary" type="button" data-open-form="salaryPayment">+ Pay Salary / Advance</button>
+          <div class="fuzzy-hint ${usedFuzzy ? 'show' : ''}">Typo-tolerant fuzzy match active for "${esc(f.q)}"</div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2>Employee Directory (Strict Office XOR Project Assignment)</h2><span class="panel-meta">CLICK ROW TO INSPECT ACCRUED LEDGER</span></div>
+          <div class="table-scroll">
+            <table class="ledger">
+              <thead><tr><th>Employee</th><th>Assignment (XOR)</th><th>Joined</th><th class="num">Monthly Salary</th><th class="num">Paid + Adv</th><th class="num">Net Balance</th></tr></thead>
+              <tbody>
+                ${emps.map((e) => {
+                  const st = empStats(e);
+                  const assign = e.assignType === 'office' ? `Office · ${e.office}` : `Project · ${e.projectId}`;
+                  return `
+                    <tr class="clickable" data-select-emp="${e.id}" style="${e.id === emp.id ? 'background:var(--accent-soft);' : ''}">
+                      <td><strong>${esc(e.name)}</strong><div style="font-size:11px;color:var(--ink-muted);">${esc(e.designation)} · ${esc(e.phone)}</div></td>
+                      <td><span class="badge ${e.assignType === 'project' ? 'accent' : ''}">${esc(assign)}</span></td>
+                      <td class="mono">${e.joining}</td>
+                      <td class="num">${fmtBDT(e.salary)}</td>
+                      <td class="num">${fmtBDT(st.paid + st.adv)}</td>
+                      <td class="num ${st.netBalance >= 0 ? 'pos' : 'warn'}"><strong>${fmtBDT(st.netBalance)}</strong> <span style="font-size:10px;">${st.netBalance >= 0 ? 'We owe' : 'Advance'}</span></td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card"><div class="kpi-label"><span>Selected Staff</span></div><div class="kpi-val" style="font-size:15px;">${esc(emp.name)}</div><div class="kpi-note">${emp.assignType === 'office' ? emp.office : `Project ${emp.projectId}`}</div></div>
+          <div class="kpi-card"><div class="kpi-label"><span>Earned to Date</span></div><div class="kpi-val">${fmtBDT(emp.earned)}</div><div class="kpi-note">Daily prorated</div></div>
+          <div class="kpi-card"><div class="kpi-label"><span>Absences &amp; Ded.</span></div><div class="kpi-val neg">− ${fmtBDT(emp.absenceDed + emp.adjDed)}</div><div class="kpi-note">Bonuses: + ${fmtBDT(emp.bonus)}</div></div>
+          <div class="kpi-card"><div class="kpi-label"><span>Paid + Advances</span></div><div class="kpi-val">${fmtBDT(es.paid + es.adv)}</div><div class="kpi-note">Salary ${fmtBDT(es.paid)} · Adv ${fmtBDT(es.adv)}</div></div>
+          <div class="kpi-card accent-pos"><div class="kpi-label"><span>Net Balance</span><span class="badge ${es.netBalance >= 0 ? 'pos' : 'warn'}">${es.netBalance >= 0 ? 'PAYABLE' : 'ADVANCE'}</span></div><div class="kpi-val ${es.netBalance >= 0 ? 'pos' : 'warn'}">${fmtBDT(es.netBalance)}</div></div>
+        </div>
+      `;
+    } else if (state.hrTab === 'payments') {
+      bodyHtml = `
+        <div class="panel">
+          <div class="panel-head"><h2>Salary &amp; Advance Payments (1:1 Synced to Office Expenses)</h2><button class="btn-primary" type="button" data-open-form="salaryPayment">+ Pay Salary</button></div>
+          <div class="table-scroll">
+            <table class="ledger">
+              <thead><tr><th>Date</th><th>Employee</th><th>Type</th><th>Cost Allocation</th><th>Method</th><th class="num">Amount</th></tr></thead>
+              <tbody>
+                ${state.salaryPayments.map((sp) => `
+                  <tr>
+                    <td class="mono">${sp.date}</td>
+                    <td><strong>${esc(getEmp(sp.empId)?.name)}</strong></td>
+                    <td><span class="badge ${sp.isAdvance ? 'warn' : 'pos'}">${sp.isAdvance ? 'Advance' : 'Salary'}</span></td>
+                    <td class="mono">OE: ${sp.officeExpenseId}${sp.projectId ? ` · Proj: ${sp.projectId}` : ''}</td>
+                    <td>${esc(sp.method)}</td>
+                    <td class="num"><strong>${fmtBDT(sp.amount)}</strong></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    } else if (state.hrTab === 'absences') {
+      bodyHtml = `
+        <div class="panel">
+          <div class="panel-head"><h2>Recorded Absences (Overlap-Protected)</h2><button class="btn-primary" type="button" data-open-form="absence">+ Log Absence</button></div>
+          <div class="table-scroll">
+            <table class="ledger">
+              <thead><tr><th>Employee</th><th>Period</th><th class="num">Days</th><th>Deduction</th><th>Reason</th></tr></thead>
+              <tbody>
+                ${state.absences.map((a) => `
+                  <tr>
+                    <td><strong>${esc(getEmp(a.empId)?.name)}</strong></td>
+                    <td class="mono">${a.start}${a.end && a.end !== a.start ? ` → ${a.end}` : ''}${a.halfDay ? ' (Half)' : ''}</td>
+                    <td class="num">${a.days}</td>
+                    <td><span class="badge ${a.unpaid ? 'neg' : 'pos'}">${a.unpaid ? 'Unpaid' : 'Paid Leave'}</span></td>
+                    <td>${esc(a.reason)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    } else {
+      bodyHtml = `
+        <div class="panel">
+          <div class="panel-head"><h2>Deductions &amp; Bonuses</h2><button class="btn-primary" type="button" data-open-form="adjustment">+ Add Adjustment</button></div>
+          <div class="table-scroll">
+            <table class="ledger">
+              <thead><tr><th>Date</th><th>Employee</th><th>Type</th><th>Note</th><th class="num">Impact</th></tr></thead>
+              <tbody>
+                ${state.adjustments.map((a) => `
+                  <tr>
+                    <td class="mono">${a.date}</td>
+                    <td><strong>${esc(getEmp(a.empId)?.name)}</strong></td>
+                    <td><span class="badge ${a.isDeduction ? 'neg' : 'pos'}">${esc(a.type)}</span></td>
+                    <td>${esc(a.note)}</td>
+                    <td class="num ${a.isDeduction ? 'neg' : 'pos'}"><strong>${a.isDeduction ? '− ' : '+ '}${fmtBDT(a.amount)}</strong></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    document.getElementById('view-hr').innerHTML = `
+      <div class="view-head">
+        <div><h1>HR &amp; Daily-Prorated Payroll</h1><p class="view-sub">Employees, salary payments (auto-synced to Office Expenses), absences, and deductions/bonuses in one workspace.</p></div>
+        <div class="head-actions"><button class="btn-primary" type="button" data-open-form="employee">+ New Employee</button></div>
+      </div>
+      ${tabsHtml}
+      ${bodyHtml}
+    `;
+
+    if (document.getElementById('hrSearch')) {
+      bindSearchInput('hrSearch', (v) => { state.filters.hr.q = v; renderHR(); });
+    }
+  }
+
+  function renderParties() {
+    const f = state.filters.parties;
+    const isSup = state.partyTab === 'suppliers';
+    const list = isSup ? state.suppliers : state.customers;
+    let usedFuzzy = false;
+    const rows = list.filter((x) => {
+      if (f.q) {
+        const res = fuzzyScore(f.q, `${x.name} ${x.category} ${x.phone} ${x.address}`);
+        if (!res.matched) return false;
+        if (!res.exact) usedFuzzy = true;
+      }
+      return true;
+    });
+
+    document.getElementById('view-parties').innerHTML = `
+      <div class="view-head">
+        <div><h1>Suppliers &amp; Customers Directory</h1><p class="view-sub">Unified ledger visibility into vendor payables and material customer receivables.</p></div>
+        <div class="head-actions"><button class="btn-primary" type="button" data-open-form="party">+ Add ${isSup ? 'Supplier' : 'Customer'}</button></div>
+      </div>
+      <div class="subtabs">
+        <button class="subtab" type="button" data-party-tab="suppliers" aria-selected="${isSup}">Suppliers (${state.suppliers.length})</button>
+        <button class="subtab" type="button" data-party-tab="customers" aria-selected="${!isSup}">Customers (${state.customers.length})</button>
+      </div>
+      <div class="toolbar">
+        <div class="search-box">
+          <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="search" id="ptySearch" value="${esc(f.q)}" placeholder="Fuzzy search name, category, phone, city (e.g. 'shariyatpur', 'madaripor')…">
+        </div>
+        <div class="fuzzy-hint ${usedFuzzy ? 'show' : ''}">Typo-tolerant fuzzy match active for "${esc(f.q)}"</div>
+      </div>
+      <div class="panel">
+        <div class="table-scroll">
+          <table class="ledger">
+            <thead><tr><th>Name</th><th>Category</th><th>Phone &amp; Address</th><th class="num">${isSup ? 'Total Billed' : 'Total Sales'}</th><th class="num">${isSup ? 'Paid' : 'Received'}</th><th class="num">${isSup ? 'Payable' : 'Receivable'}</th></tr></thead>
+            <tbody>
+              ${rows.map((x) => {
+                const billed = isSup
+                  ? state.purchases.filter((p) => p.supplierId === x.id).reduce((s, p) => s + purchaseTotal(p), 0)
+                  : state.sales.filter((s) => s.customerId === x.id).reduce((sum, s) => sum + saleNet(s), 0);
+                const settled = isSup
+                  ? state.supplierPayments.filter((p) => p.supplierId === x.id).reduce((s, p) => s + p.amount, 0)
+                  : state.sales.filter((s) => s.customerId === x.id).reduce((sum, s) => sum + saleReceived(s), 0);
+                const bal = Math.max(0, billed - settled);
+                return `
+                  <tr>
+                    <td><strong>${esc(x.name)}</strong></td>
+                    <td><span class="badge">${esc(x.category)}</span></td>
+                    <td>${esc(x.phone)}<div style="font-size:11px;color:var(--ink-muted);">${esc(x.address)}</div></td>
+                    <td class="num">${fmtBDT(billed)}</td>
+                    <td class="num pos">${fmtBDT(settled)}</td>
+                    <td class="num ${bal > 0 ? 'warn' : 'pos'}"><strong>${fmtBDT(bal)}</strong></td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+    bindSearchInput('ptySearch', (v) => { state.filters.parties.q = v; renderParties(); });
+  }
+
+  function renderUsersAndRoles() {
+    const admin = isCurrentAdmin();
+    const f = state.filters.users;
+    const isUsersTab = state.usersTab === 'users';
+
+    let body = '';
+    if (isUsersTab) {
+      let usedFuzzy = false;
+      const rows = state.users.filter((u) => {
+        const r = getRole(u.roleId);
+        if (f.roleId !== 'all' && u.roleId !== f.roleId) return false;
+        if (f.status === 'active' && !u.active) return false;
+        if (f.status === 'suspended' && u.active) return false;
+        if (f.q) {
+          const res = fuzzyScore(f.q, `${u.name} ${u.email} ${u.phone} ${u.scope} ${r?.name || ''}`);
+          if (!res.matched) return false;
+          if (!res.exact) usedFuzzy = true;
+        }
+        return true;
+      });
+
+      body = `
+        <div class="toolbar">
+          <div class="search-box">
+            <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="search" id="usrSearch" value="${esc(f.q)}" placeholder="Fuzzy search name, email, phone, branch, role…">
+          </div>
+          <select class="erp-select" id="usrRoleFilter">
+            <option value="all">All Roles</option>
+            ${state.roles.map((r) => `<option value="${r.id}" ${f.roleId === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}
+          </select>
+          <select class="erp-select" id="usrStatusFilter">
+            <option value="all" ${f.status === 'all' ? 'selected' : ''}>All Statuses</option>
+            <option value="active" ${f.status === 'active' ? 'selected' : ''}>Active</option>
+            <option value="suspended" ${f.status === 'suspended' ? 'selected' : ''}>Suspended</option>
+          </select>
+          <div class="fuzzy-hint ${usedFuzzy ? 'show' : ''}">Typo-tolerant fuzzy match active for "${esc(f.q)}"</div>
+        </div>
+
+        <div class="panel">
+          <div class="table-scroll">
+            <table class="ledger">
+              <thead><tr><th>User</th><th>Login Email &amp; Phone</th><th>Role</th><th>Branch / Scope</th><th>Status</th><th class="num">Actions</th></tr></thead>
+              <tbody>
+                ${rows.map((u) => {
+                  const r = getRole(u.roleId);
+                  const isMe = u.id === state.currentUserId;
+                  return `
+                    <tr>
+                      <td>
+                        <div style="display:flex;align-items:center;gap:10px;">
+                          ${renderAvatarHTML(u)}
+                          <div>
+                            <strong>${esc(u.name)}</strong> ${isMe ? '<span class="badge accent">You</span>' : ''}
+                            <div style="font-size:11px;color:var(--ink-muted);">${esc(u.lastSeen)}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td><div class="mono" style="font-size:12px;">${esc(u.email)}</div><div style="font-size:11.5px;color:var(--ink-muted);">${esc(u.phone)}</div></td>
+                      <td><span class="badge ${r?.slug === 'super_admin' ? 'accent' : ''}">${esc(r?.name || '—')}</span></td>
+                      <td>${esc(u.scope)}</td>
+                      <td><span class="badge ${u.active ? 'pos' : 'neg'}">${u.active ? 'Active' : 'Suspended'}</span></td>
+                      <td class="num" style="white-space:nowrap;">
+                        ${admin ? `
+                          <button class="row-btn" type="button" data-edit-user="${u.id}">Edit</button>
+                          ${!isMe ? `<button class="row-btn ${u.active ? 'danger' : ''}" type="button" data-toggle-user="${u.id}">${u.active ? 'Suspend' : 'Activate'}</button>` : ''}
+                        ` : `<span class="badge">Admin Only</span>`}
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    } else {
+      const role = getRole(state.selectedRoleId) || state.roles[0];
+      const actions = ['view', 'create', 'edit', 'delete', 'approve', 'export'];
+      const locked = role.slug === 'super_admin' || !admin;
+      body = `
+        <div class="grid-2" style="grid-template-columns: minmax(250px, 0.72fr) 1.48fr;">
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Roles (${state.roles.length})</h2>
+              ${admin ? `<button class="row-btn" type="button" data-open-form="role">+ Custom Role</button>` : ''}
+            </div>
+            <div style="padding:8px;display:flex;flex-direction:column;gap:4px;">
+              ${state.roles.map((r) => {
+                const count = state.users.filter((u) => u.roleId === r.id).length;
+                const active = r.id === role.id;
+                return `
+                  <button type="button" class="nav-item" data-select-role="${r.id}" aria-current="${active ? 'page' : 'false'}" style="padding:10px;">
+                    <div>
+                      <strong style="display:block;font-size:13px;">${esc(r.name)}</strong>
+                      <span style="font-size:11px;color:var(--ink-muted);">${r.system ? 'System Role' : 'Custom Role'} · ${count} user${count === 1 ? '' : 's'}</span>
+                    </div>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Permissions: ${esc(role.name)}</h2>
+                <div style="font-size:11.5px;color:var(--ink-muted);margin-top:2px;">${esc(role.desc)}</div>
+              </div>
+              <span class="badge ${role.slug === 'super_admin' ? 'warn' : 'pos'}">${role.slug === 'super_admin' ? 'Immutable (Lockout Guard)' : admin ? 'Live Editable' : 'Read-Only'}</span>
+            </div>
+            <div class="table-scroll">
+              <table class="ledger">
+                <thead>
+                  <tr>
+                    <th>ERP Module</th>
+                    ${actions.map((a) => `<th style="text-align:center;">${a}</th>`).join('')}
+                  </tr>
+                </thead>
+                <tbody>
+                  ${state.permissionModules.map((m) => {
+                    const allowed = role.perms[m.key] || [];
+                    return `
+                      <tr>
+                        <td><strong>${esc(m.label)}</strong></td>
+                        ${actions.map((a) => `
+                          <td style="text-align:center;">
+                            <input class="perm-check" type="checkbox" ${allowed.includes(a) ? 'checked' : ''} ${locked ? 'disabled' : ''} data-perm-role="${role.id}" data-perm-mod="${m.key}" data-perm-act="${a}" aria-label="${role.name} ${a} on ${m.label}">
+                          </td>
+                        `).join('')}
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    document.getElementById('view-users').innerHTML = `
+      <div class="view-head">
+        <div>
+          <h1>Users, Roles &amp; Permissions</h1>
+          <p class="view-sub">Admin access control: create ERP user accounts, define custom roles, and toggle granular module permissions.</p>
+        </div>
+        <div class="head-actions">
+          ${admin ? `<button class="util-btn" type="button" data-open-form="role">+ Custom Role</button><button class="btn-primary" type="button" data-open-form="user">+ Create User</button>` : `<span class="badge warn">Viewing as ${esc(getRole(getCurrentUser().roleId)?.name)} (Read-Only)</span>`}
+        </div>
+      </div>
+      <div class="subtabs">
+        <button class="subtab" type="button" data-users-tab="users" aria-selected="${isUsersTab}">Team Users (${state.users.length})</button>
+        <button class="subtab" type="button" data-users-tab="roles" aria-selected="${!isUsersTab}">Roles &amp; Permission Matrix (${state.roles.length})</button>
+      </div>
+      ${body}
+    `;
+
+    if (document.getElementById('usrSearch')) {
+      bindSearchInput('usrSearch', (v) => { state.filters.users.q = v; renderUsersAndRoles(); });
+      document.getElementById('usrRoleFilter').addEventListener('change', (e) => { state.filters.users.roleId = e.target.value; renderUsersAndRoles(); });
+      document.getElementById('usrStatusFilter').addEventListener('change', (e) => { state.filters.users.status = e.target.value; renderUsersAndRoles(); });
+    }
+  }
+
+  function renderSetup() {
+    const s = state.settings;
+    const admin = isCurrentAdmin();
+    const t = state.setupTab;
+
+    let body = '';
+    if (t === 'general') {
+      body = `
+        <form id="settingsGeneralForm" class="settings-card">
+          <h2>Company Identity &amp; Regional Defaults</h2>
+          <p class="settings-desc">Used across ERP headers, printable A4 Money Receipts, financial year rollups, and exports.</p>
+          <div class="form-grid">
+            <div class="f-field"><label for="sComp">Legal Company Name</label><input id="sComp" name="companyName" value="${esc(s.companyName)}" ${!admin ? 'disabled' : ''}></div>
+            <div class="f-field"><label for="sShort">Short Brand Name</label><input id="sShort" name="shortName" value="${esc(s.shortName)}" ${!admin ? 'disabled' : ''}></div>
+            <div class="f-field"><label for="sBin">BIN / TIN Registration</label><input id="sBin" name="binTin" value="${esc(s.binTin)}" ${!admin ? 'disabled' : ''}></div>
+            <div class="f-field"><label for="sTrade">Trade License No.</label><input id="sTrade" name="tradeLicense" value="${esc(s.tradeLicense)}" ${!admin ? 'disabled' : ''}></div>
+            <div class="f-field col-span-2"><label for="sAddr">Registered Office Address (Shown on Receipts)</label><input id="sAddr" name="address" value="${esc(s.address)}" ${!admin ? 'disabled' : ''}></div>
+            <div class="f-field"><label for="sPhone">Accounts Phone</label><input id="sPhone" name="phone" value="${esc(s.phone)}" ${!admin ? 'disabled' : ''}></div>
+            <div class="f-field"><label for="sEmail">Accounts Email</label><input id="sEmail" name="email" value="${esc(s.email)}" ${!admin ? 'disabled' : ''}></div>
+            <div class="f-field"><label for="sFy">Fiscal Year Cycle</label>
+              <select id="sFy" name="fiscalYearStart" ${!admin ? 'disabled' : ''}>
+                <option ${s.fiscalYearStart.startsWith('July') ? 'selected' : ''}>July (Bangladesh FY)</option>
+                <option ${s.fiscalYearStart.startsWith('Jan') ? 'selected' : ''}>January (Calendar Year)</option>
+              </select>
+            </div>
+            <div class="f-field"><label for="sDefOff">Default Head Office Branch</label>
+              <select id="sDefOff" name="defaultOffice" ${!admin ? 'disabled' : ''}>${OFFICES.map((o) => `<option ${s.defaultOffice === o ? 'selected' : ''}>${o}</option>`).join('')}</select>
+            </div>
+          </div>
+          ${admin ? `<div style="margin-top:16px;display:flex;justify-content:flex-end;"><button class="btn-primary" type="submit">Save Company Settings</button></div>` : ''}
+        </form>
+      `;
+    } else if (t === 'receipts') {
+      body = `
+        <form id="settingsReceiptForm" class="settings-card">
+          <h2>A4 Money Receipt &amp; Document Numbering</h2>
+          <p class="settings-desc">Persisted in PostgreSQL (replacing legacy browser localStorage). Changes apply immediately to A4 Money Receipts.</p>
+          <div class="form-grid">
+            <div class="f-field"><label for="sTopMm">Letterhead Top Margin (mm)</label><input id="sTopMm" name="receiptTopMm" type="number" min="8" max="45" value="${s.receiptTopMm}" ${!admin ? 'disabled' : ''}></div>
+            <div class="f-field"><label for="sBotMm">Letterhead Bottom Margin (mm)</label><input id="sBotMm" name="receiptBottomMm" type="number" min="8" max="40" value="${s.receiptBottomMm}" ${!admin ? 'disabled' : ''}></div>
+            <div class="f-field"><label for="sRcptPre">Receipt Prefix</label><input id="sRcptPre" name="receiptPrefix" value="${esc(s.receiptPrefix)}" ${!admin ? 'disabled' : ''}></div>
+            <div class="f-field"><label for="sInvPre">Purchase Invoice Prefix</label><input id="sInvPre" name="invoicePrefix" value="${esc(s.invoicePrefix)}" ${!admin ? 'disabled' : ''}></div>
+            <div class="f-field"><label for="sDefSig">Default Receipt Signatory</label>
+              <select id="sDefSig" name="defaultSignatory" ${!admin ? 'disabled' : ''}>${SIGNATORIES.map((sg) => `<option ${s.defaultSignatory === sg.name ? 'selected' : ''}>${esc(sg.name)}</option>`).join('')}</select>
+            </div>
+            <div class="f-field"><label for="sLowStk">Warehouse Low-Stock Alert Threshold</label><input id="sLowStk" name="lowStockThreshold" type="number" min="1" value="${s.lowStockThreshold}" ${!admin ? 'disabled' : ''}></div>
+          </div>
+          <div class="toggle-row" style="margin-top:14px;">
+            <div><strong>Print Digital SDDL Letterhead</strong><span>Disable when printing directly onto pre-printed SDDL stationery pads.</span></div>
+            <input class="perm-check" type="checkbox" name="showDigitalLetterhead" ${s.showDigitalLetterhead ? 'checked' : ''} ${!admin ? 'disabled' : ''}>
+          </div>
+          <div class="toggle-row">
+            <div><strong>Enforce Warehouse Stock Guard on Sales (tracks_stock)</strong><span>Atomically blocks material sales exceeding on-hand Warehouse stock.</span></div>
+            <input class="perm-check" type="checkbox" name="enforceTracksStock" ${s.enforceTracksStock ? 'checked' : ''} ${!admin ? 'disabled' : ''}>
+          </div>
+          <div class="toggle-row">
+            <div><strong>Enforce Purchase Delete Blocker</strong><span>Prevents deleting a purchase invoice whose material was already sold.</span></div>
+            <input class="perm-check" type="checkbox" name="enforceDeleteBlocker" ${s.enforceDeleteBlocker ? 'checked' : ''} ${!admin ? 'disabled' : ''}>
+          </div>
+          ${admin ? `<div style="margin-top:16px;display:flex;justify-content:space-between;align-items:center;"><button class="util-btn" type="button" data-print-receipt="MR-2026-001">Preview A4 Receipt</button><button class="btn-primary" type="submit">Save Document &amp; Stock Settings</button></div>` : ''}
+        </form>
+      `;
+    } else if (t === 'security') {
+      body = `
+        <form id="settingsSecurityForm" class="settings-card">
+          <h2>Security &amp; User Self-Service Policies</h2>
+          <p class="settings-desc">Controls what non-admin ERP users can update on their own profile versus what requires Admin approval.</p>
+          <div class="toggle-row">
+            <div><strong>Allow Users to Edit Own Phone Number</strong><span>Recommended: lets site engineers &amp; staff update mobile numbers with every change recorded in the Audit Log.</span></div>
+            <input class="perm-check" type="checkbox" name="allowSelfPhoneEdit" ${s.allowSelfPhoneEdit ? 'checked' : ''} ${!admin ? 'disabled' : ''}>
+          </div>
+          <div class="toggle-row">
+            <div><strong>Allow Users to Upload Profile Avatar</strong><span>Permits validated JPG/PNG/WebP profile photos (≤ 2 MB) or monogram swatches.</span></div>
+            <input class="perm-check" type="checkbox" name="allowSelfAvatar" ${s.allowSelfAvatar ? 'checked' : ''} ${!admin ? 'disabled' : ''}>
+          </div>
+          <div class="toggle-row">
+            <div><strong>Lock Login Email to Admin Management (Recommended)</strong><span>Prevents unauthorized login email swaps; non-admins submit a Request Email Change ticket instead.</span></div>
+            <input class="perm-check" type="checkbox" name="requireAdminEmailChange" ${s.requireAdminEmailChange ? 'checked' : ''} ${!admin ? 'disabled' : ''}>
+          </div>
+          <div class="form-grid" style="margin-top:14px;">
+            <div class="f-field"><label for="sSess">Idle Session Timeout (Hours)</label><input id="sSess" name="sessionTimeoutHours" type="number" min="1" max="72" value="${s.sessionTimeoutHours}" ${!admin ? 'disabled' : ''}></div>
+            <div class="f-field"><label>Audit Log Retention</label><input value="Append-Only · Permanent (Protected)" disabled></div>
+          </div>
+          ${admin ? `<div style="margin-top:16px;display:flex;justify-content:flex-end;"><button class="btn-primary" type="submit">Save Security Policy</button></div>` : ''}
+        </form>
+      `;
+    } else if (t === 'categories') {
+      body = `
+        <div class="grid-2-eq">
+          <div class="panel">
+            <div class="panel-head"><h2>Construction Work Heads (Project-Wise Tree)</h2><span class="panel-meta">8 PARENT HEADS · LEAF ENFORCED</span></div>
+            <div class="table-scroll">
+              <table class="ledger">
+                <thead><tr><th>Parent Work Head</th><th>Nested Sub-Categories</th></tr></thead>
+                <tbody>
+                  ${Object.entries(EXPENSE_TREE.project).map(([p, kids]) => `<tr><td><strong>${esc(p)}</strong></td><td style="font-size:12px;color:var(--ink-secondary);">${kids.map(esc).join(' · ')}</td></tr>`).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h2>Direct Verticals &amp; SDDL Branches</h2><span class="panel-meta">DESIGN · PILING · INTERIOR · 3 OFFICES</span></div>
+            <div class="table-scroll">
+              <table class="ledger">
+                <thead><tr><th>Group</th><th>Configured Items</th></tr></thead>
+                <tbody>
+                  ${Object.entries(EXPENSE_TREE.direct).map(([p, kids]) => `<tr><td><strong>${esc(p)}</strong></td><td style="font-size:12px;color:var(--ink-secondary);">${kids.map(esc).join(' · ')}</td></tr>`).join('')}
+                  <tr><td><strong>Company Branches</strong></td><td style="font-size:12px;color:var(--ink-secondary);">${OFFICES.join(' · ')}</td></tr>
+                  <tr><td><strong>Office Expense Heads</strong></td><td style="font-size:12px;color:var(--ink-secondary);">${OFFICE_EXP_CATEGORIES.join(' · ')}</td></tr>
+                  <tr><td><strong>Payment Methods</strong></td><td style="font-size:12px;color:var(--ink-secondary);">${PAYMENT_METHODS.join(' · ')}</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    } else {
+      body = `
+        <div class="panel">
+          <div class="panel-head"><h2>Immutable Financial, IAM &amp; Settings Audit Log</h2><span class="panel-meta">${state.auditLogs.length} EVENTS</span></div>
+          <div class="table-scroll">
+            <table class="ledger">
+              <thead><tr><th>Timestamp (BST)</th><th>Actor</th><th>Role</th><th>Action</th><th>Entity</th><th>Summary</th></tr></thead>
+              <tbody>
+                ${state.auditLogs.map((a) => `
+                  <tr>
+                    <td class="mono">${a.ts}</td>
+                    <td>${esc(a.actor)}</td>
+                    <td><span class="badge">${esc(a.role)}</span></td>
+                    <td><span class="badge ${a.action === 'BLOCKED' ? 'neg' : 'pos'}">${esc(a.action)}</span></td>
+                    <td class="mono">${esc(a.entity)}</td>
+                    <td>${esc(a.summary)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    document.getElementById('view-setup').innerHTML = `
+      <div class="view-head">
+        <div><h1>Settings &amp; Master Setup</h1><p class="view-sub">Company registration, A4 receipt spacing, stock guards, security policies, work-head categories, and audit history.</p></div>
+        ${!admin ? `<span class="badge warn">Read-Only for ${esc(getRole(getCurrentUser().roleId)?.name)}</span>` : ''}
+      </div>
+      <div class="subtabs">
+        <button class="subtab" type="button" data-setup-tab="general" aria-selected="${t === 'general'}">Company &amp; Regional</button>
+        <button class="subtab" type="button" data-setup-tab="receipts" aria-selected="${t === 'receipts'}">Receipts &amp; Stock Rules</button>
+        <button class="subtab" type="button" data-setup-tab="security" aria-selected="${t === 'security'}">Security &amp; Self-Service</button>
+        <button class="subtab" type="button" data-setup-tab="categories" aria-selected="${t === 'categories'}">Work Heads &amp; Branches</button>
+        <button class="subtab" type="button" data-setup-tab="audit" aria-selected="${t === 'audit'}">Audit Log (${state.auditLogs.length})</button>
+      </div>
+      ${body}
+    `;
+
+    // Bind Settings save forms
+    const genForm = document.getElementById('settingsGeneralForm');
+    if (genForm) {
+      genForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const fd = new FormData(genForm);
+        ['companyName', 'shortName', 'binTin', 'tradeLicense', 'address', 'phone', 'email', 'fiscalYearStart', 'defaultOffice'].forEach((k) => { state.settings[k] = String(fd.get(k) || '').trim(); });
+        logAudit('UPDATE', 'company_settings', 'Updated company profile & regional settings');
+        showToast('Company settings saved.');
+      });
+    }
+    const rcptForm = document.getElementById('settingsReceiptForm');
+    if (rcptForm) {
+      rcptForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const fd = new FormData(rcptForm);
+        state.settings.receiptTopMm = Number(fd.get('receiptTopMm')) || 16;
+        state.settings.receiptBottomMm = Number(fd.get('receiptBottomMm')) || 16;
+        state.settings.receiptPrefix = String(fd.get('receiptPrefix') || 'MR-2026-');
+        state.settings.invoicePrefix = String(fd.get('invoicePrefix') || 'PUR-2026-');
+        state.settings.defaultSignatory = String(fd.get('defaultSignatory') || SIGNATORIES[0].name);
+        state.settings.lowStockThreshold = Number(fd.get('lowStockThreshold')) || 200;
+        state.settings.showDigitalLetterhead = fd.get('showDigitalLetterhead') === 'on';
+        state.settings.enforceTracksStock = fd.get('enforceTracksStock') === 'on';
+        state.settings.enforceDeleteBlocker = fd.get('enforceDeleteBlocker') === 'on';
+        logAudit('UPDATE', 'receipt_settings', `Updated receipt margins (${state.settings.receiptTopMm}mm / ${state.settings.receiptBottomMm}mm) & stock rules`);
+        showToast('Receipt & stock settings saved.');
+      });
+    }
+    const secForm = document.getElementById('settingsSecurityForm');
+    if (secForm) {
+      secForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const fd = new FormData(secForm);
+        state.settings.allowSelfPhoneEdit = fd.get('allowSelfPhoneEdit') === 'on';
+        state.settings.allowSelfAvatar = fd.get('allowSelfAvatar') === 'on';
+        state.settings.requireAdminEmailChange = fd.get('requireAdminEmailChange') === 'on';
+        state.settings.sessionTimeoutHours = Number(fd.get('sessionTimeoutHours')) || 8;
+        logAudit('UPDATE', 'security_policy', 'Updated user self-service & session policies');
+        showToast('Security policy updated.');
+      });
+    }
+  }
+
+  function renderProfile() {
+    const u = getCurrentUser();
+    const role = getRole(u.roleId);
+    const admin = isCurrentAdmin();
+    const s = state.settings;
+    const emailEditable = admin || !s.requireAdminEmailChange;
+    const phoneEditable = admin || s.allowSelfPhoneEdit;
+    const avatarEditable = admin || s.allowSelfAvatar;
+    const swatches = ['#0A1F1B', '#176B47', '#244A5E', '#6E4B2A', '#4A3A5A'];
+
+    const grantedSummary = state.permissionModules
+      .map((m) => ({ label: m.label, acts: role?.perms[m.key] || [] }))
+      .filter((x) => x.acts.length > 0);
+
+    document.getElementById('view-profile').innerHTML = `
+      <div class="view-head">
+        <div>
+          <h1>My Profile &amp; Account</h1>
+          <p class="view-sub">Manage your avatar, contact info, password, active sessions, and personal display preferences.</p>
+        </div>
+        <div class="head-actions">
+          <label for="previewAsSelect" style="font-size:12px;color:var(--ink-muted);">Preview as:</label>
+          <select class="erp-select" id="previewAsSelect" title="Test how Admin vs Accountant vs Project Manager experiences My Profile & permissions">
+            ${state.users.map((usr) => `<option value="${usr.id}" ${usr.id === u.id ? 'selected' : ''}>${esc(usr.name)} (${esc(getRole(usr.roleId)?.name)})</option>`).join('')}
+          </select>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div>
+          <form id="profileDetailsForm" class="settings-card">
+            <h2>Personal Identity &amp; Avatar</h2>
+            <p class="settings-desc">Every user can manage their profile photo and personal info; login email and role stay Admin-protected.</p>
+
+            <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding-bottom:18px;margin-bottom:18px;border-bottom:1px solid var(--border-hairline);">
+              ${renderAvatarHTML(u, true)}
+              <div style="display:flex;flex-direction:column;gap:8px;">
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                  ${avatarEditable ? `
+                    <label class="util-btn" style="cursor:pointer;">
+                      <span>Upload Photo</span>
+                      <input type="file" id="avatarFileInput" accept="image/png,image/jpeg,image/webp" style="display:none;">
+                    </label>
+                    ${u.avatarData ? `<button class="row-btn danger" type="button" id="removeAvatarBtn">Remove Photo</button>` : ''}
+                  ` : `<span class="badge warn">Avatar upload disabled by Admin</span>`}
+                </div>
+                ${avatarEditable ? `
+                  <div class="swatch-row">
+                    <span style="font-size:11.5px;color:var(--ink-muted);">Or monogram tone:</span>
+                    ${swatches.map((hex) => `<button type="button" class="color-dot" data-avatar-color="${hex}" style="background:${hex};" aria-pressed="${!u.avatarData && u.avatarColor === hex}" aria-label="Avatar color ${hex}"></button>`).join('')}
+                  </div>
+                ` : ''}
+              </div>
+            </div>
+
+            <div class="form-grid">
+              <div class="f-field"><label for="pName">Display Name</label><input id="pName" name="name" value="${esc(u.name)}" required></div>
+              <div class="f-field">
+                <label for="pPhone">Mobile / Phone Number ${!phoneEditable ? '(Admin Managed)' : ''}</label>
+                <input id="pPhone" name="phone" value="${esc(u.phone)}" ${!phoneEditable ? 'disabled' : ''}>
+                <div class="f-help">${phoneEditable ? 'Self-editable — old & new numbers are logged in Audit Trail.' : 'Disabled by Admin security policy.'}</div>
+              </div>
+              <div class="f-field col-span-2">
+                <label for="pEmail">Login Email ${emailEditable ? '' : '(Verified · Admin Managed)'}</label>
+                <div style="display:flex;gap:8px;align-items:center;">
+                  <input id="pEmail" name="email" type="email" value="${esc(u.email)}" ${!emailEditable ? 'disabled' : ''} style="flex:1;">
+                  ${!emailEditable ? `<button class="util-btn" type="button" id="reqEmailBtn">Request Change</button>` : ''}
+                </div>
+                <div class="f-help">${emailEditable ? 'Super Admin can update login email directly.' : 'Locked to protect financial audit attribution — request Admin to update.'}</div>
+              </div>
+              <div class="f-field"><label>Assigned Role (Read-Only)</label><input value="${esc(role?.name || '—')}" disabled></div>
+              <div class="f-field"><label>Branch / Project Scope (Read-Only)</label><input value="${esc(u.scope)}" disabled></div>
+            </div>
+
+            <div style="margin-top:16px;display:flex;justify-content:flex-end;">
+              <button class="btn-primary" type="submit">Save Profile Changes</button>
+            </div>
+          </form>
+
+          <form id="profilePasswordForm" class="settings-card">
+            <h2>Change Password</h2>
+            <p class="settings-desc">Minimum 10 characters recommended. Invalidates other devices upon update.</p>
+            <div class="form-grid">
+              <div class="f-field col-span-2"><label for="pwCur">Current Password</label><input id="pwCur" name="cur" type="password" placeholder="••••••••••" required></div>
+              <div class="f-field"><label for="pwNew">New Password</label><input id="pwNew" name="nw" type="password" placeholder="Min 10 characters" required></div>
+              <div class="f-field"><label for="pwConf">Confirm New Password</label><input id="pwConf" name="cf" type="password" placeholder="Re-enter new password" required></div>
+            </div>
+            <div style="margin-top:14px;display:flex;justify-content:flex-end;">
+              <button class="util-btn" type="submit">Update Password</button>
+            </div>
+          </form>
+        </div>
+
+        <div>
+          <div class="settings-card">
+            <h2>Workspace Preferences</h2>
+            <p class="settings-desc">Personal ergonomics stored per user account.</p>
+            <div class="form-grid">
+              <div class="f-field">
+                <label for="prefDensity">Table Row Density</label>
+                <select id="prefDensity">
+                  <option value="comfortable" ${s.density === 'comfortable' ? 'selected' : ''}>Comfortable (Standard)</option>
+                  <option value="compact" ${s.density === 'compact' ? 'selected' : ''}>Compact (High-Density Ledger)</option>
+                </select>
+              </div>
+              <div class="f-field">
+                <label for="prefLanding">Default Landing Page</label>
+                <select id="prefLanding">
+                  <option value="overview" ${u.landing === 'overview' ? 'selected' : ''}>Company Overview</option>
+                  <option value="projects" ${u.landing === 'projects' ? 'selected' : ''}>Projects</option>
+                  <option value="client-payments" ${u.landing === 'client-payments' ? 'selected' : ''}>Client Payments</option>
+                  <option value="project-expenses" ${u.landing === 'project-expenses' ? 'selected' : ''}>Project &amp; Labor Expenses</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="settings-card">
+            <h2>My Active Permissions (${esc(role?.name)})</h2>
+            <p class="settings-desc">Clear read-only breakdown of what your current role can access.</p>
+            <ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;font-size:12.5px;">
+              ${grantedSummary.map((g) => `
+                <li style="display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--border-hairline);padding-bottom:7px;">
+                  <strong>${esc(g.label)}</strong>
+                  <span class="mono" style="font-size:11px;color:var(--ink-muted);">${g.acts.join(', ')}</span>
+                </li>
+              `).join('')}
+            </ul>
+          </div>
+
+          <div class="settings-card">
+            <h2>Active Sessions (${u.sessions.length})</h2>
+            <p class="settings-desc">Devices currently authenticated to your SDDL ERP account.</p>
+            <ul style="list-style:none;margin:0 0 14px;padding:0;display:flex;flex-direction:column;gap:8px;font-size:12.5px;">
+              ${u.sessions.map((sn, i) => `<li style="display:flex;justify-content:space-between;align-items:center;"><span>${esc(sn)}</span>${i === 0 ? '<span class="badge pos">This Device</span>' : ''}</li>`).join('')}
+            </ul>
+            ${u.sessions.length > 1 ? `<button class="row-btn danger" type="button" id="signOutOthersBtn">Sign Out Other Devices</button>` : ''}
+          </div>
+        </div>
+      </div>
+    `;
+
+    // Profile event bindings
+    document.getElementById('previewAsSelect').addEventListener('change', (e) => {
+      state.currentUserId = e.target.value;
+      const nextU = getCurrentUser();
+      showToast(`Previewing ERP as ${nextU.name} (${getRole(nextU.roleId)?.name})`);
+      renderCurrentView();
+    });
+
+    const avInput = document.getElementById('avatarFileInput');
+    if (avInput) {
+      avInput.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        if (file.size > 2 * 1024 * 1024) return showToast('Avatar image must be under 2 MB.', 'err');
+        const reader = new FileReader();
+        reader.onload = () => {
+          u.avatarData = String(reader.result || '');
+          logAudit('UPDATE', u.id, `${u.name} uploaded a new profile avatar`);
+          showToast('Profile avatar updated.');
+          renderCurrentView();
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+    const remAv = document.getElementById('removeAvatarBtn');
+    if (remAv) remAv.addEventListener('click', () => { u.avatarData = ''; showToast('Avatar photo removed.'); renderCurrentView(); });
+
+    document.querySelectorAll('[data-avatar-color]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        u.avatarData = '';
+        u.avatarColor = btn.dataset.avatarColor;
+        showToast('Avatar color updated.');
+        renderCurrentView();
+      });
+    });
+
+    const reqEmail = document.getElementById('reqEmailBtn');
+    if (reqEmail) {
+      reqEmail.addEventListener('click', () => {
+        logAudit('REQUEST', u.id, `${u.name} requested login email change review from Super Admin`);
+        showToast('Email change request sent to Super Admin and logged in Audit Trail.');
+      });
+    }
+
+    document.getElementById('profileDetailsForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const newName = String(fd.get('name') || '').trim();
+      if (!newName) return showToast('Display name cannot be empty.', 'err');
+      const oldPhone = u.phone;
+      u.name = newName;
+      if (phoneEditable) {
+        const newPhone = String(fd.get('phone') || '').trim();
+        if (newPhone && newPhone !== oldPhone) {
+          u.phone = newPhone;
+          logAudit('UPDATE', u.id, `Phone updated (${oldPhone} → ${newPhone})`);
+        }
+      }
+      if (emailEditable) {
+        const newEmail = String(fd.get('email') || '').trim();
+        if (newEmail && newEmail !== u.email) {
+          logAudit('UPDATE', u.id, `Login email updated (${u.email} → ${newEmail})`);
+          u.email = newEmail;
+        }
+      }
+      showToast('Profile saved.');
+      renderCurrentView();
+    });
+
+    document.getElementById('profilePasswordForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const nw = String(fd.get('nw') || ''), cf = String(fd.get('cf') || '');
+      if (nw.length < 10) return showToast('New password must be at least 10 characters.', 'err');
+      if (nw !== cf) return showToast('Passwords do not match.', 'err');
+      logAudit('SECURITY', u.id, `${u.name} changed account password`);
+      showToast('Password updated successfully.');
+      e.target.reset();
+    });
+
+    document.getElementById('prefDensity').addEventListener('change', (e) => {
+      state.settings.density = e.target.value;
+      updateSidebarCounts();
+      showToast(`Table density set to ${e.target.value}.`);
+    });
+    document.getElementById('prefLanding').addEventListener('change', (e) => {
+      u.landing = e.target.value;
+      showToast('Default landing page updated.');
+    });
+    const signOutOthers = document.getElementById('signOutOthersBtn');
+    if (signOutOthers) {
+      signOutOthers.addEventListener('click', () => {
+        u.sessions = [u.sessions[0]];
+        logAudit('SECURITY', u.id, `${u.name} revoked other active sessions`);
+        showToast('Signed out of all other devices.');
+        renderProfile();
+      });
+    }
+  }
+
+  // ==================== 6. WORKING PREVIEW CRUD FORMS (NATIVE <dialog>) ====================
+  const formDialog = document.getElementById('formDialog');
+  const formDlgTitle = document.getElementById('formDlgTitle');
+  const formDlgBody = document.getElementById('formDlgBody');
+  const dynamicForm = document.getElementById('dynamicForm');
+  let activeFormKind = null;
+  const todayISO = '2026-12-31';
+
+  function buildCategoryOptgroups(kind) {
+    const tree = kind === 'direct' ? EXPENSE_TREE.direct : EXPENSE_TREE.project;
+    return Object.entries(tree).map(([parent, kids]) =>
+      `<optgroup label="${esc(parent)}">${kids.map((c) => `<option value="${esc(parent)}|||${esc(c)}">${esc(parent)} → ${esc(c)}</option>`).join('')}</optgroup>`
+    ).join('');
+  }
+
+  function openFormModal(kind, preset = {}) {
+    activeFormKind = kind;
+    const errBox = `<div class="f-err" id="formErr"></div>`;
+
+    if (kind === 'project') {
+      formDlgTitle.textContent = 'New Project / Service Contract';
+      formDlgBody.innerHTML = errBox + `
+        <div class="form-grid">
+          <div class="f-field col-span-2"><label for="fName">Project Name *</label><input id="fName" name="name" required placeholder="e.g. Mr. Karim — 5-Story Residence"></div>
+          <div class="f-field"><label for="fClient">Client Name *</label><input id="fClient" name="client" required placeholder="Mr. Karim"></div>
+          <div class="f-field"><label for="fVert">Business Vertical *</label>
+            <select id="fVert" name="vertical">
+              <option value="Building Construction">Building Construction (Project-wise · 8 Work Heads)</option>
+              <option value="Design">Design Services (Direct · 7 Deliverables)</option>
+              <option value="Piling">Piling Contract (Direct · Transport/Machine/Labor)</option>
+              <option value="Interior">Interior Work (Direct)</option>
+            </select>
+          </div>
+          <div class="f-field"><label for="fLoc">Location *</label><input id="fLoc" name="location" required placeholder="Shariatpur / Madaripur / Dhaka"></div>
+          <div class="f-field"><label for="fBudget">Contract Value / Budget (BDT) *</label><input id="fBudget" name="budget" type="number" min="1" required placeholder="5000000"></div>
+          <div class="f-field"><label for="fAuth">Authorized In-Charge</label><input id="fAuth" name="authPerson" placeholder="Engr. Mahmudul"></div>
+          <div class="f-field"><label for="fPhone">Authorized Phone</label><input id="fPhone" name="authPhone" placeholder="+880 17XX-XXXXXX"></div>
+        </div>
+      `;
+    } else if (kind === 'clientPayment') {
+      formDlgTitle.textContent = 'Record Client Payment (Generates A4 Receipt)';
+      formDlgBody.innerHTML = errBox + `
+        <div class="form-grid">
+          <div class="f-field col-span-2"><label for="fProj">Project *</label>
+            <select id="fProj" name="projectId">${state.projects.map((p) => `<option value="${p.id}" ${preset.projectId === p.id ? 'selected' : ''}>${p.id} · ${esc(p.name)}</option>`).join('')}</select>
+          </div>
+          <div class="f-field"><label for="fDate">Payment Date *</label><input id="fDate" name="date" type="date" value="${todayISO}" required></div>
+          <div class="f-field"><label for="fAmt">Amount (BDT) *</label><input id="fAmt" name="amount" type="number" min="1" required placeholder="500000"><div class="f-help mono" id="fWordsPreview">Taka Zero Only</div></div>
+          <div class="f-field"><label for="fType">Payment Type</label><select id="fType" name="type"><option>Advance</option><option selected>Running</option><option>Final</option><option>Other</option></select></div>
+          <div class="f-field"><label for="fMethod">Payment Method</label><select id="fMethod" name="method">${PAYMENT_METHODS.map((m) => `<option>${m}</option>`).join('')}</select></div>
+          <div class="f-field"><label for="fSig">Receipt Signatory</label><select id="fSig" name="signatory">${SIGNATORIES.map((s) => `<option>${esc(s.name)}</option>`).join('')}</select></div>
+          <div class="f-field"><label for="fNote">Note / Slip Ref</label><input id="fNote" name="note" placeholder="Bank ref or bill stage"></div>
+        </div>
+      `;
+      document.getElementById('fAmt').addEventListener('input', (e) => {
+        document.getElementById('fWordsPreview').textContent = takaInWords(Number(e.target.value));
+      });
+    } else if (kind === 'purchase') {
+      formDlgTitle.textContent = 'New Material Purchase Invoice (Multi-Item)';
+      formDlgBody.innerHTML = errBox + `
+        <div class="form-grid">
+          <div class="f-field"><label for="fSup">Supplier *</label><select id="fSup" name="supplierId">${state.suppliers.map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></div>
+          <div class="f-field"><label for="fDate">Invoice Date *</label><input id="fDate" name="date" type="date" value="${todayISO}" required></div>
+          <div class="f-field"><label for="fProj">Allocation Scope</label>
+            <select id="fProj" name="projectId">
+              <option value="">Central Warehouse Stock (No Project)</option>
+              ${state.projects.map((p) => `<option value="${p.id}">${p.id} · ${esc(p.client)} (${p.vertical})</option>`).join('')}
+            </select>
+          </div>
+          <div class="f-field"><label for="fCat">Expense Category (if Site-Allocated)</label><select id="fCat" name="category"><option value="">— Stock / Auto —</option>${buildCategoryOptgroups('project')}</select></div>
+          <div class="f-field col-span-2">
+            <div style="display:flex;justify-content:space-between;align-items:center;"><label style="margin:0;">Material Line Items *</label><button class="row-btn" type="button" id="addLineRowBtn">+ Add Item</button></div>
+            <table class="line-items-table"><thead><tr><th>Material</th><th style="width:90px;">Qty</th><th style="width:110px;">Rate (৳)</th><th class="num" style="width:110px;">Amount</th><th style="width:32px;"></th></tr></thead><tbody id="lineItemsBody"></tbody></table>
+            <div class="mono" style="text-align:right;margin-top:8px;font-weight:600;" id="lineGrandTotal">Grand Total: ৳ 0</div>
+          </div>
+        </div>
+      `;
+      addMasterDetailRow('purchase');
+      document.getElementById('addLineRowBtn').addEventListener('click', () => addMasterDetailRow('purchase'));
+    } else if (kind === 'sale') {
+      const stockMap = Object.fromEntries(computeStockRows().map((r) => [r.id, r]));
+      formDlgTitle.textContent = 'New Material Sale (tracks_stock Enforced)';
+      formDlgBody.innerHTML = errBox + `
+        <div class="form-grid">
+          <div class="f-field"><label for="fCus">Customer *</label><select id="fCus" name="customerId">${state.customers.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div>
+          <div class="f-field"><label for="fCat">Sale Category</label><select id="fCat" name="categoryId">${SALE_CATEGORIES.map((c) => `<option value="${c.id}">${esc(c.name)} ${c.tracksStock ? '(Stock Checked)' : ''}</option>`).join('')}</select></div>
+          <div class="f-field"><label for="fDate">Sale Date *</label><input id="fDate" name="date" type="date" value="${todayISO}" required></div>
+          <div class="f-field"><label for="fDisc">Discount (BDT)</label><input id="fDisc" name="discount" type="number" min="0" value="0"></div>
+          <div class="f-field col-span-2">
+            <div style="display:flex;justify-content:space-between;align-items:center;"><label style="margin:0;">Items (Available Warehouse Qty Shown) *</label><button class="row-btn" type="button" id="addLineRowBtn">+ Add Item</button></div>
+            <table class="line-items-table"><thead><tr><th>Material (In Stock)</th><th style="width:90px;">Qty</th><th style="width:110px;">Rate (৳)</th><th class="num" style="width:110px;">Amount</th><th style="width:32px;"></th></tr></thead><tbody id="lineItemsBody"></tbody></table>
+            <div class="mono" style="text-align:right;margin-top:8px;font-weight:600;" id="lineGrandTotal">Net Total: ৳ 0</div>
+          </div>
+          <div class="f-field"><label for="fInitPay">Initial Payment Received (BDT)</label><input id="fInitPay" name="initPay" type="number" min="0" value="0"></div>
+          <div class="f-field"><label for="fMethod">Payment Method</label><select id="fMethod" name="method">${PAYMENT_METHODS.map((m) => `<option>${m}</option>`).join('')}</select></div>
+        </div>
+      `;
+      addMasterDetailRow('sale', stockMap);
+      document.getElementById('addLineRowBtn').addEventListener('click', () => addMasterDetailRow('sale', stockMap));
+    } else if (kind === 'supplierPayment') {
+      formDlgTitle.textContent = 'Record Supplier Payment';
+      formDlgBody.innerHTML = errBox + `
+        <div class="form-grid">
+          <div class="f-field"><label for="fSup">Supplier *</label><select id="fSup" name="supplierId">${state.suppliers.map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></div>
+          <div class="f-field"><label for="fPur">For Purchase (Optional)</label><select id="fPur" name="purchaseId"><option value="">General Account</option>${state.purchases.map((p) => `<option value="${p.id}">${p.id}</option>`).join('')}</select></div>
+          <div class="f-field"><label for="fDate">Date *</label><input id="fDate" name="date" type="date" value="${todayISO}" required></div>
+          <div class="f-field"><label for="fAmt">Amount (BDT) *</label><input id="fAmt" name="amount" type="number" min="1" required placeholder="250000"></div>
+          <div class="f-field"><label for="fMethod">Payment Method</label><select id="fMethod" name="method">${PAYMENT_METHODS.map((m) => `<option>${m}</option>`).join('')}</select></div>
+          <div class="f-field"><label for="fNote">Note</label><input id="fNote" name="note" placeholder="Challan / bill settlement"></div>
+        </div>
+      `;
+    } else if (kind === 'projectExpense') {
+      const initProj = getProject(preset.projectId) || state.projects[0];
+      formDlgTitle.textContent = 'Record Project Expense / Labor Payment';
+      formDlgBody.innerHTML = errBox + `
+        <div class="form-grid">
+          <div class="f-field col-span-2"><label for="fProj">Project * (Auto-filters valid 2-level Work Heads)</label>
+            <select id="fProj" name="projectId">${state.projects.map((p) => `<option value="${p.id}" ${p.id === initProj.id ? 'selected' : ''}>${p.id} · ${esc(p.name)} [${p.kind === 'project' ? 'Project-wise' : 'Direct'}]</option>`).join('')}</select>
+          </div>
+          <div class="f-field col-span-2"><label for="fCat">Work Head → Sub-Category (Leaf Only) *</label><select id="fCat" name="catPair">${buildCategoryOptgroups(initProj.kind)}</select></div>
+          <div class="f-field"><label for="fDate">Date *</label><input id="fDate" name="date" type="date" value="${todayISO}" required></div>
+          <div class="f-field"><label for="fAmt">Amount (BDT) *</label><input id="fAmt" name="amount" type="number" min="1" required placeholder="30000"></div>
+          <div class="f-field"><label for="fPaidTo">Paid To (Mistri / Vendor) *</label><input id="fPaidTo" name="paidTo" required placeholder="e.g. Mizan Mistri Gang"></div>
+          <div class="f-field"><label for="fMethod">Payment Method</label><select id="fMethod" name="method">${PAYMENT_METHODS.map((m) => `<option>${m}</option>`).join('')}</select></div>
+          <div class="f-field col-span-2"><label for="fDesc">Description *</label><input id="fDesc" name="desc" required placeholder="e.g. Civil Work Labor Payment or 22 No. Guna 5kg"></div>
+        </div>
+      `;
+      document.getElementById('fProj').addEventListener('change', (e) => {
+        const pr = getProject(e.target.value);
+        document.getElementById('fCat').innerHTML = buildCategoryOptgroups(pr?.kind || 'project');
+      });
+    } else if (kind === 'officeExpense') {
+      formDlgTitle.textContent = 'Record Office / Branch Expense';
+      formDlgBody.innerHTML = errBox + `
+        <div class="form-grid">
+          <div class="f-field"><label for="fOff">Branch / Office *</label><select id="fOff" name="office">${OFFICES.map((o) => `<option>${o}</option>`).join('')}</select></div>
+          <div class="f-field"><label for="fCat">Category *</label><select id="fCat" name="category">${OFFICE_EXP_CATEGORIES.filter((c) => c !== 'Staff Salary').map((c) => `<option>${c}</option>`).join('')}</select><div class="f-help">Staff Salary is recorded via HR to prevent double-counting.</div></div>
+          <div class="f-field"><label for="fDate">Date *</label><input id="fDate" name="date" type="date" value="${todayISO}" required></div>
+          <div class="f-field"><label for="fAmt">Amount (BDT) *</label><input id="fAmt" name="amount" type="number" min="1" required placeholder="15000"></div>
+          <div class="f-field"><label for="fMethod">Method</label><select id="fMethod" name="method">${PAYMENT_METHODS.map((m) => `<option>${m}</option>`).join('')}</select></div>
+          <div class="f-field"><label for="fDesc">Description *</label><input id="fDesc" name="desc" required placeholder="Rent, snacks, plotter paper…"></div>
+        </div>
+      `;
+    } else if (kind === 'employee') {
+      formDlgTitle.textContent = 'Add Employee (Strict Office XOR Project)';
+      formDlgBody.innerHTML = errBox + `
+        <div class="form-grid">
+          <div class="f-field"><label for="fName">Full Name *</label><input id="fName" name="name" required placeholder="Engr. Hasan Mahmud"></div>
+          <div class="f-field"><label for="fDesig">Designation *</label><input id="fDesig" name="designation" required placeholder="Site Supervisor"></div>
+          <div class="f-field"><label for="fAssignType">Assigned To (XOR Rule) *</label>
+            <select id="fAssignType" name="assignType"><option value="office">Company Branch / Office</option><option value="project">Dedicated Construction Project</option></select>
+          </div>
+          <div class="f-field" id="fAssignTargetWrap"><label for="fAssignTarget">Select Office *</label>
+            <select id="fAssignTarget" name="assignTarget">${OFFICES.map((o) => `<option value="${o}">${o}</option>`).join('')}</select>
+          </div>
+          <div class="f-field"><label for="fJoin">Joining Date *</label><input id="fJoin" name="joining" type="date" value="${todayISO}" required></div>
+          <div class="f-field"><label for="fSal">Monthly Salary (BDT) *</label><input id="fSal" name="salary" type="number" min="1" required placeholder="35000"></div>
+          <div class="f-field col-span-2"><label for="fPhone">Phone</label><input id="fPhone" name="phone" placeholder="+880 17XX-XXXXXX"></div>
+        </div>
+      `;
+      document.getElementById('fAssignType').addEventListener('change', (e) => {
+        const isOff = e.target.value === 'office';
+        const wrap = document.getElementById('fAssignTargetWrap');
+        wrap.innerHTML = `<label for="fAssignTarget">Select ${isOff ? 'Office' : 'Project'} *</label>
+          <select id="fAssignTarget" name="assignTarget">${isOff ? OFFICES.map((o) => `<option value="${o}">${o}</option>`).join('') : state.projects.map((p) => `<option value="${p.id}">${p.id} · ${esc(p.name)}</option>`).join('')}</select>`;
+      });
+    } else if (kind === 'salaryPayment') {
+      formDlgTitle.textContent = 'Pay Salary / Advance (Auto-Syncs Office Expense)';
+      formDlgBody.innerHTML = errBox + `
+        <div class="form-grid">
+          <div class="f-field col-span-2"><label for="fEmp">Employee *</label><select id="fEmp" name="empId">${state.employees.map((e) => `<option value="${e.id}">${esc(e.name)} (${e.assignType === 'office' ? e.office : e.projectId}) — Balance: ${fmtBDT(empStats(e).netBalance)}</option>`).join('')}</select></div>
+          <div class="f-field"><label for="fDate">Date *</label><input id="fDate" name="date" type="date" value="${todayISO}" required></div>
+          <div class="f-field"><label for="fAmt">Amount (BDT) *</label><input id="fAmt" name="amount" type="number" min="1" required placeholder="45000"></div>
+          <div class="f-field"><label for="fMethod">Method</label><select id="fMethod" name="method">${PAYMENT_METHODS.map((m) => `<option>${m}</option>`).join('')}</select></div>
+          <div class="f-field"><label for="fAdv">Payment Category</label><select id="fAdv" name="isAdvance"><option value="0">Regular Salary</option><option value="1">Salary Advance</option></select></div>
+          <div class="f-field col-span-2"><label for="fNote">Note</label><input id="fNote" name="note" placeholder="December salary disbursement"><div class="f-help">Automatically creates a locked 1:1 Office Expense row and snapshots project cost if site-assigned.</div></div>
+        </div>
+      `;
+    } else if (kind === 'absence') {
+      formDlgTitle.textContent = 'Log Employee Absence';
+      formDlgBody.innerHTML = errBox + `
+        <div class="form-grid">
+          <div class="f-field col-span-2"><label for="fEmp">Employee *</label><select id="fEmp" name="empId">${state.employees.map((e) => `<option value="${e.id}">${esc(e.name)}</option>`).join('')}</select></div>
+          <div class="f-field"><label for="fStart">Start Date *</label><input id="fStart" name="start" type="date" value="${todayISO}" required></div>
+          <div class="f-field"><label for="fEnd">End Date</label><input id="fEnd" name="end" type="date" value="${todayISO}"></div>
+          <div class="f-field"><label><input type="checkbox" name="halfDay"> Half day (0.5 day)</label></div>
+          <div class="f-field"><label><input type="checkbox" name="unpaid" checked> Unpaid (deduct from salary)</label></div>
+          <div class="f-field col-span-2"><label for="fReason">Reason</label><input id="fReason" name="reason" placeholder="Leave reason"></div>
+        </div>
+      `;
+    } else if (kind === 'adjustment') {
+      formDlgTitle.textContent = 'Add Deduction or Bonus';
+      formDlgBody.innerHTML = errBox + `
+        <div class="form-grid">
+          <div class="f-field col-span-2"><label for="fEmp">Employee *</label><select id="fEmp" name="empId">${state.employees.map((e) => `<option value="${e.id}">${esc(e.name)}</option>`).join('')}</select></div>
+          <div class="f-field"><label for="fType">Adjustment Title *</label><input id="fType" name="type" required placeholder="e.g. Site Bonus / Late Fine"></div>
+          <div class="f-field"><label for="fDir">Effect</label><select id="fDir" name="isDeduction"><option value="0">Bonus / Addition (+)</option><option value="1">Deduction (−)</option></select></div>
+          <div class="f-field"><label for="fDate">Date *</label><input id="fDate" name="date" type="date" value="${todayISO}" required></div>
+          <div class="f-field"><label for="fAmt">Amount (BDT) *</label><input id="fAmt" name="amount" type="number" min="1" required placeholder="5000"></div>
+          <div class="f-field col-span-2"><label for="fNote">Note</label><input id="fNote" name="note" placeholder="Reason for bonus or deduction"></div>
+        </div>
+      `;
+    } else if (kind === 'party') {
+      formDlgTitle.textContent = state.partyTab === 'suppliers' ? 'Add Material Supplier' : 'Add Material Customer';
+      formDlgBody.innerHTML = errBox + `
+        <div class="form-grid">
+          <div class="f-field"><label for="fName">Name *</label><input id="fName" name="name" required placeholder="e.g. Shariatpur Hardware Traders"></div>
+          <div class="f-field"><label for="fCat">Category *</label><input id="fCat" name="category" required placeholder="Steel / Bricks / Contractor"></div>
+          <div class="f-field"><label for="fPhone">Phone *</label><input id="fPhone" name="phone" required placeholder="+880 17XX-XXXXXX"></div>
+          <div class="f-field"><label for="fAddr">Address</label><input id="fAddr" name="address" placeholder="Shariatpur / Madaripur / Dhaka"></div>
+        </div>
+      `;
+    } else if (kind === 'user') {
+      const editing = preset.userId ? state.users.find((u) => u.id === preset.userId) : null;
+      formDlgTitle.textContent = editing ? `Edit User — ${editing.name}` : 'Create New ERP User';
+      formDlgBody.innerHTML = errBox + `
+        <input type="hidden" name="editUserId" value="${editing ? editing.id : ''}">
+        <div class="form-grid">
+          <div class="f-field"><label for="fName">Full Name *</label><input id="fName" name="name" required value="${editing ? esc(editing.name) : ''}" placeholder="e.g. Engr. Rakibul Islam"></div>
+          <div class="f-field"><label for="fEmail">Login Email *</label><input id="fEmail" name="email" type="email" required value="${editing ? esc(editing.email) : ''}" placeholder="rakibul@sddl.com.bd"></div>
+          <div class="f-field"><label for="fPhone">Phone Number *</label><input id="fPhone" name="phone" required value="${editing ? esc(editing.phone) : ''}" placeholder="+880 17XX-XXXXXX"></div>
+          <div class="f-field"><label for="fRole">Assigned Role *</label>
+            <select id="fRole" name="roleId">${state.roles.map((r) => `<option value="${r.id}" ${editing?.roleId === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>
+          </div>
+          <div class="f-field"><label for="fScope">Branch / Project Scope</label><input id="fScope" name="scope" value="${editing ? esc(editing.scope) : 'Shariatpur Office'}" placeholder="Shariatpur Office / PR-0000001 / All"></div>
+          <div class="f-field"><label for="fTempPw">${editing ? 'Reset Password (Optional)' : 'Temporary Password *'}</label><input id="fTempPw" name="tempPw" type="password" placeholder="${editing ? 'Leave blank to keep' : 'Min 10 characters'}"></div>
+        </div>
+      `;
+    } else if (kind === 'role') {
+      formDlgTitle.textContent = 'Create Custom Role & Permission Set';
+      formDlgBody.innerHTML = errBox + `
+        <div class="form-grid">
+          <div class="f-field"><label for="fRoleName">Role Name *</label><input id="fRoleName" name="name" required placeholder="e.g. Warehouse Storekeeper"></div>
+          <div class="f-field"><label for="fClone">Start From Template</label>
+            <select id="fClone" name="cloneFrom">
+              <option value="">Blank (No Permissions)</option>
+              ${state.roles.map((r) => `<option value="${r.id}">Copy from ${esc(r.name)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="f-field col-span-2"><label for="fDesc">Role Description *</label><input id="fDesc" name="desc" required placeholder="Controls Warehouse stock receipts, material sales, and low-stock alerts"></div>
+        </div>
+      `;
+    }
+
+    formDialog.showModal();
+  }
+
+  function addMasterDetailRow(mode, stockMap = {}) {
+    const tbody = document.getElementById('lineItemsBody');
+    const tr = document.createElement('tr');
+    const matOpts = state.materials.map((m) => {
+      const stk = stockMap[m.id] ? ` (Avail: ${stockMap[m.id].inStock} ${m.unit})` : ` (${m.unit})`;
+      return `<option value="${m.id}">${esc(m.name)}${stk}</option>`;
+    }).join('');
+    tr.innerHTML = `
+      <td><select class="li-mat">${matOpts}</select></td>
+      <td><input class="li-qty" type="number" min="0.1" step="any" value="10"></td>
+      <td><input class="li-rate" type="number" min="1" step="any" value="550"></td>
+      <td class="num li-amt">৳ 5,500</td>
+      <td><button class="row-btn danger li-rem" type="button">×</button></td>
+    `;
+    tbody.appendChild(tr);
+
+    const recalc = () => {
+      let grand = 0;
+      tbody.querySelectorAll('tr').forEach((row) => {
+        const q = Number(row.querySelector('.li-qty').value) || 0;
+        const r = Number(row.querySelector('.li-rate').value) || 0;
+        const a = q * r;
+        grand += a;
+        row.querySelector('.li-amt').textContent = fmtBDT(a);
+      });
+      const disc = mode === 'sale' ? (Number(document.getElementById('fDisc')?.value) || 0) : 0;
+      document.getElementById('lineGrandTotal').textContent = `${mode === 'sale' ? 'Net' : 'Grand'} Total: ${fmtBDT(Math.max(0, grand - disc))}`;
+    };
+    tr.querySelector('.li-qty').addEventListener('input', recalc);
+    tr.querySelector('.li-rate').addEventListener('input', recalc);
+    tr.querySelector('.li-rem').addEventListener('click', () => { if (tbody.children.length > 1) { tr.remove(); recalc(); } });
+    recalc();
+  }
+
+  function showFormError(msg) {
+    const box = document.getElementById('formErr');
+    box.textContent = msg;
+    box.classList.add('show');
+  }
+
+  dynamicForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const fd = new FormData(dynamicForm);
+    const val = (k) => String(fd.get(k) || '').trim();
+    const num = (k) => Number(fd.get(k)) || 0;
+
+    if (activeFormKind === 'project') {
+      if (!val('name') || !val('client') || num('budget') <= 0) return showFormError('Name, Client, and positive Contract Value are required.');
+      const id = `PR-${String(state.projects.length + 1).padStart(7, '0')}`;
+      const vertical = val('vertical');
+      state.projects.unshift({
+        id, name: val('name'), client: val('client'), vertical,
+        kind: vertical === 'Building Construction' ? 'project' : 'direct',
+        location: val('location') || 'Shariatpur', budget: num('budget'),
+        start: todayISO, end: '', authPerson: val('authPerson') || 'Engr. Arif', authPhone: val('authPhone') || '—', active: true
+      });
+      logAudit('CREATE', id, `Created ${vertical} project "${val('name')}" (${fmtBDT(num('budget'))})`);
+      showToast(`Project ${id} created.`);
+    } else if (activeFormKind === 'clientPayment') {
+      if (num('amount') <= 0) return showFormError('Enter a positive payment amount.');
+      const id = `MR-2026-${String(state.clientPayments.length + 1).padStart(3, '0')}`;
+      state.clientPayments.unshift({
+        id, projectId: val('projectId'), date: val('date'), amount: num('amount'),
+        type: val('type'), method: val('method'), signatory: val('signatory'), note: val('note') || 'Installment receipt'
+      });
+      logAudit('CREATE', id, `Recorded client payment ${fmtBDT(num('amount'))} for ${val('projectId')}`);
+      showToast(`Payment ${id} recorded — A4 Receipt ready.`);
+    } else if (activeFormKind === 'purchase') {
+      const items = [...document.querySelectorAll('#lineItemsBody tr')].map((r) => ({
+        materialId: r.querySelector('.li-mat').value, qty: Number(r.querySelector('.li-qty').value) || 0, rate: Number(r.querySelector('.li-rate').value) || 0
+      })).filter((it) => it.qty > 0 && it.rate > 0);
+      if (!items.length) return showFormError('Add at least one valid material item.');
+      const id = `PUR-2026-12-${String(state.purchases.length + 1).padStart(6, '0')}`;
+      const catRaw = val('category').replace('|||', ' → ');
+      state.purchases.unshift({ id, date: val('date'), supplierId: val('supplierId'), projectId: val('projectId'), category: catRaw, notes: '', items });
+      logAudit('CREATE', id, `Recorded purchase ${id} (${items.length} items)`);
+      showToast(`Purchase ${id} saved & stock updated.`);
+    } else if (activeFormKind === 'sale') {
+      const cat = SALE_CATEGORIES.find((c) => c.id === val('categoryId'));
+      const stockMap = Object.fromEntries(computeStockRows().map((r) => [r.id, r]));
+      const items = [...document.querySelectorAll('#lineItemsBody tr')].map((r) => ({
+        materialId: r.querySelector('.li-mat').value, qty: Number(r.querySelector('.li-qty').value) || 0, rate: Number(r.querySelector('.li-rate').value) || 0
+      })).filter((it) => it.qty > 0 && it.rate > 0);
+      if (!items.length) return showFormError('Add at least one item.');
+      if (cat?.tracksStock && state.settings.enforceTracksStock) {
+        for (const it of items) {
+          const avail = stockMap[it.materialId]?.inStock || 0;
+          if (it.qty > avail) {
+            logAudit('BLOCKED', 'SALE', `Blocked oversell of ${getMaterial(it.materialId)?.name} (requested ${it.qty}, avail ${avail})`);
+            return showFormError(`Stock Guard Blocked Sale: Only ${avail} ${getMaterial(it.materialId)?.unit} of ${getMaterial(it.materialId)?.name} available in Warehouse.`);
+          }
+        }
+      }
+      const id = `SAL-2026-${String(state.sales.length + 1).padStart(3, '0')}`;
+      const initPay = num('initPay');
+      state.sales.unshift({
+        id, date: val('date'), customerId: val('customerId'), categoryId: val('categoryId'), discount: num('discount'), notes: '',
+        items, payments: initPay > 0 ? [{ date: val('date'), amount: initPay, method: val('method') }] : []
+      });
+      logAudit('CREATE', id, `Recorded material sale ${id} (${fmtBDT(saleNet(state.sales[0]))})`);
+      showToast(`Sale ${id} recorded & warehouse stock deducted.`);
+    } else if (activeFormKind === 'supplierPayment') {
+      if (num('amount') <= 0) return showFormError('Enter a positive payment amount.');
+      const id = `SP-${String(state.supplierPayments.length + 1).padStart(2, '0')}`;
+      state.supplierPayments.unshift({ id, supplierId: val('supplierId'), purchaseId: val('purchaseId'), date: val('date'), amount: num('amount'), method: val('method'), note: val('note') });
+      logAudit('CREATE', id, `Paid ${fmtBDT(num('amount'))} to ${getSupplier(val('supplierId'))?.name}`);
+      showToast(`Supplier payment ${id} saved.`);
+    } else if (activeFormKind === 'projectExpense') {
+      if (num('amount') <= 0 || !val('desc')) return showFormError('Description and positive amount are required.');
+      const [parent, child] = val('catPair').split('|||');
+      const id = `PE-${String(state.projectExpenses.length + 1).padStart(2, '0')}`;
+      state.projectExpenses.unshift({ id, projectId: val('projectId'), date: val('date'), parent, child, desc: val('desc'), paidTo: val('paidTo') || 'Site Cash', method: val('method'), amount: num('amount') });
+      logAudit('CREATE', id, `Logged ${parent} → ${child} (${fmtBDT(num('amount'))}) on ${val('projectId')}`);
+      showToast(`Expense ${id} logged under ${parent} → ${child}.`);
+    } else if (activeFormKind === 'officeExpense') {
+      if (num('amount') <= 0 || !val('desc')) return showFormError('Description and positive amount are required.');
+      const id = `OE-${String(state.officeExpenses.length + 1).padStart(2, '0')}`;
+      state.officeExpenses.unshift({ id, office: val('office'), category: val('category'), date: val('date'), desc: val('desc'), amount: num('amount'), method: val('method'), salaryPaymentId: null });
+      logAudit('CREATE', id, `Logged ${val('office')} ${val('category')} (${fmtBDT(num('amount'))})`);
+      showToast(`Office expense ${id} recorded.`);
+    } else if (activeFormKind === 'employee') {
+      if (!val('name') || num('salary') <= 0) return showFormError('Employee name and positive monthly salary are required.');
+      const id = `EMP-${String(state.employees.length + 1).padStart(2, '0')}`;
+      const isOff = val('assignType') === 'office';
+      state.employees.push({
+        id, name: val('name'), designation: val('designation') || 'Staff', phone: val('phone') || '—',
+        assignType: val('assignType'), office: isOff ? val('assignTarget') : '', projectId: isOff ? '' : val('assignTarget'),
+        joining: val('joining'), salary: num('salary'), active: true, earned: num('salary'), absenceDed: 0, adjDed: 0, bonus: 0
+      });
+      logAudit('CREATE', id, `Added employee ${val('name')} (${isOff ? val('assignTarget') : val('assignTarget')})`);
+      showToast(`Employee ${val('name')} added.`);
+    } else if (activeFormKind === 'salaryPayment') {
+      if (num('amount') <= 0) return showFormError('Enter a positive payment amount.');
+      const emp = getEmp(val('empId'));
+      const spId = `SALP-${String(state.salaryPayments.length + 1).padStart(2, '0')}`;
+      const oeId = `OE-${String(state.officeExpenses.length + 1).padStart(2, '0')}`;
+      const isAdv = val('isAdvance') === '1';
+      state.salaryPayments.unshift({ id: spId, empId: emp.id, date: val('date'), amount: num('amount'), isAdvance: isAdv, method: val('method'), projectId: emp.projectId || '', officeExpenseId: oeId, note: val('note') });
+      state.officeExpenses.unshift({
+        id: oeId, office: emp.office || 'Shariatpur Office', category: 'Staff Salary', date: val('date'),
+        desc: `${isAdv ? 'Advance' : 'Salary'} — ${emp.name}${emp.projectId ? ` (Project: ${emp.projectId})` : ' (Synced)'}`,
+        amount: num('amount'), method: val('method'), salaryPaymentId: spId
+      });
+      logAudit('SYNC', `${spId} → ${oeId}`, `Paid ${fmtBDT(num('amount'))} to ${emp.name} & auto-synced locked OfficeExpense`);
+      showToast(`Salary ${spId} paid & 1:1 synced to ${oeId} (no double-counting).`);
+    } else if (activeFormKind === 'absence') {
+      const emp = getEmp(val('empId'));
+      const half = fd.get('halfDay') === 'on';
+      const unpaid = fd.get('unpaid') === 'on';
+      const d1 = new Date(val('start')), d2 = new Date(val('end') || val('start'));
+      const days = half ? 0.5 : Math.max(1, Math.round((d2 - d1) / 86400000) + 1);
+      state.absences.unshift({ id: `ABS-${state.absences.length + 1}`, empId: emp.id, start: val('start'), end: val('end') || val('start'), halfDay: half, days, unpaid, reason: val('reason') || 'Leave' });
+      if (unpaid) emp.absenceDed += Math.round((emp.salary / 30) * days);
+      logAudit('CREATE', emp.id, `Logged ${days}d ${unpaid ? 'unpaid' : 'paid'} absence for ${emp.name}`);
+      showToast(`Absence logged (${days} days).`);
+    } else if (activeFormKind === 'adjustment') {
+      const emp = getEmp(val('empId'));
+      const isDed = val('isDeduction') === '1';
+      const amt = num('amount');
+      if (amt <= 0 || !val('type')) return showFormError('Title and positive amount required.');
+      state.adjustments.unshift({ id: `ADJ-${state.adjustments.length + 1}`, empId: emp.id, date: val('date'), type: val('type'), isDeduction: isDed, kind: 'amount', amount: amt, note: val('note') });
+      if (isDed) emp.adjDed += amt; else emp.bonus += amt;
+      logAudit('CREATE', emp.id, `Added ${val('type')} (${isDed ? '-' : '+'}${fmtBDT(amt)}) for ${emp.name}`);
+      showToast(`Adjustment recorded for ${emp.name}.`);
+    } else if (activeFormKind === 'party') {
+      if (!val('name')) return showFormError('Name is required.');
+      const isSup = state.partyTab === 'suppliers';
+      const arr = isSup ? state.suppliers : state.customers;
+      const id = `${isSup ? 'SUP' : 'CUS'}-${String(arr.length + 1).padStart(2, '0')}`;
+      arr.push({ id, name: val('name'), category: val('category') || 'General', phone: val('phone') || '—', email: '', address: val('address') || 'Shariatpur' });
+      logAudit('CREATE', id, `Added ${isSup ? 'supplier' : 'customer'} ${val('name')}`);
+      showToast(`${val('name')} added.`);
+    } else if (activeFormKind === 'user') {
+      if (!val('name') || !val('email')) return showFormError('Full name and valid login email are required.');
+      const editId = val('editUserId');
+      if (editId) {
+        const usr = state.users.find((u) => u.id === editId);
+        usr.name = val('name'); usr.email = val('email'); usr.phone = val('phone') || usr.phone;
+        usr.roleId = val('roleId'); usr.scope = val('scope') || usr.scope;
+        logAudit('UPDATE', usr.id, `Admin updated user ${usr.name} (${getRole(usr.roleId)?.name})`);
+        showToast(`Updated user ${usr.name}.`);
+      } else {
+        if (state.users.some((u) => u.email.toLowerCase() === val('email').toLowerCase())) return showFormError('A user with this login email already exists.');
+        const id = `USR-${String(state.users.length + 1).padStart(2, '0')}`;
+        state.users.push({
+          id, name: val('name'), email: val('email'), phone: val('phone') || '—', roleId: val('roleId'),
+          scope: val('scope') || 'Shariatpur Office', avatarColor: '#15473C', avatarData: '', active: true,
+          lastSeen: 'Invited just now', landing: 'overview', sessions: ['Pending first sign-in']
+        });
+        logAudit('CREATE', id, `Admin created user ${val('name')} with role ${getRole(val('roleId'))?.name}`);
+        showToast(`User ${val('name')} created & invited.`);
+      }
+    } else if (activeFormKind === 'role') {
+      if (!val('name')) return showFormError('Role name is required.');
+      const slug = val('name').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+      const id = `role_${slug}_${Date.now().toString().slice(-3)}`;
+      const src = val('cloneFrom') ? getRole(val('cloneFrom')) : null;
+      const perms = {};
+      state.permissionModules.forEach((m) => { perms[m.key] = src ? [...(src.perms[m.key] || [])] : []; });
+      state.roles.push({ id, name: val('name'), slug, system: false, desc: val('desc') || 'Custom ERP role', perms });
+      state.selectedRoleId = id;
+      state.usersTab = 'roles';
+      logAudit('CREATE', slug, `Admin created custom role "${val('name')}"`);
+      showToast(`Custom role "${val('name')}" created — configure checkboxes in the matrix.`);
+    }
+
+    formDialog.close();
+    renderCurrentView();
+  });
+
+  document.getElementById('formCancelBtn').addEventListener('click', () => formDialog.close());
+
+  // ==================== 7. A4 RECEIPT MODAL & GLOBAL FUZZY COMMAND PALETTE ====================
+  const receiptDialog = document.getElementById('receiptDialog');
+  function openReceiptModal(paymentId) {
+    const pay = state.clientPayments.find((c) => c.id === paymentId) || state.clientPayments[0];
+    const proj = getProject(pay.projectId);
+    const sig = SIGNATORIES.find((s) => s.name === pay.signatory) || SIGNATORIES[0];
+    const cumulative = state.clientPayments
+      .filter((c) => c.projectId === pay.projectId && (c.date < pay.date || (c.date === pay.date && c.id <= pay.id)))
+      .reduce((s, c) => s + c.amount, 0);
+
+    document.getElementById('rcptNo').textContent = pay.id;
+    document.getElementById('rcptDate').textContent = pay.date;
+    rcptSheet.style.setProperty('--rcpt-top', state.settings.receiptTopMm + 'mm');
+    rcptSheet.style.setProperty('--rcpt-bottom', state.settings.receiptBottomMm + 'mm');
+    document.getElementById('rcptTopMm').value = state.settings.receiptTopMm;
+    document.getElementById('rcptTopLbl').textContent = state.settings.receiptTopMm + 'mm';
+    document.getElementById('rcptBotMm').value = state.settings.receiptBottomMm;
+    document.getElementById('rcptBotLbl').textContent = state.settings.receiptBottomMm + 'mm';
+    const lh = rcptSheet.querySelector('.rcpt-letterhead');
+    lh.style.visibility = state.settings.showDigitalLetterhead ? 'visible' : 'hidden';
+    lh.querySelector('strong').textContent = state.settings.companyName;
+    lh.querySelector('span').textContent = `${state.settings.shortName} · ${state.settings.address}`;
+    document.getElementById('rcptProject').innerHTML = `<strong>${proj.id}</strong> — ${esc(proj.name)} (${esc(proj.location)})`;
+    document.getElementById('rcptType').textContent = `${pay.type} Payment`;
+    document.getElementById('rcptMethod').textContent = pay.method;
+    document.getElementById('rcptAmount').textContent = `${fmtBDT(pay.amount)}.00`;
+    document.getElementById('rcptCumulative').textContent = `${fmtBDT(cumulative)}.00`;
+    document.getElementById('rcptRemaining').textContent = `Budget ${fmtBDT(proj.budget)}.00 · Due ${fmtBDT(Math.max(0, proj.budget - cumulative)).toLocaleString('en-IN').replace(/^/, '')}`;
+    document.getElementById('rcptWords').textContent = takaInWords(pay.amount);
+    document.getElementById('rcptSigner').textContent = sig.name;
+    document.getElementById('rcptSignerDesig').textContent = sig.designation;
+    receiptDialog.showModal();
+  }
+
+  document.getElementById('triggerPrintBtn').addEventListener('click', () => window.print());
+  const rcptSheet = document.getElementById('receiptSheet');
+  document.getElementById('rcptTopMm').addEventListener('input', (e) => { rcptSheet.style.setProperty('--rcpt-top', e.target.value + 'mm'); document.getElementById('rcptTopLbl').textContent = e.target.value + 'mm'; });
+  document.getElementById('rcptBotMm').addEventListener('input', (e) => { rcptSheet.style.setProperty('--rcpt-bottom', e.target.value + 'mm'); document.getElementById('rcptBotLbl').textContent = e.target.value + 'mm'; });
+
+  // Global Fuzzy Search Command Palette (Ctrl+K)
+  const cmdDialog = document.getElementById('cmdDialog');
+  const cmdInput = document.getElementById('cmdInput');
+  const cmdList = document.getElementById('cmdList');
+
+  function buildGlobalIndex() {
+    const items = [
+      { label: '+ Record Client Payment', tag: 'Action', search: 'new client payment receipt advance running', run: () => openFormModal('clientPayment') },
+      { label: '+ Record Project Expense / Labor (Mistri)', tag: 'Action', search: 'new project expense labor mistri civil electrical plumbing', run: () => openFormModal('projectExpense') },
+      { label: '+ New Material Purchase Invoice', tag: 'Action', search: 'new purchase buy rod cement sand brick warehouse', run: () => openFormModal('purchase') },
+      { label: '+ New Material Sale (Warehouse)', tag: 'Action', search: 'new sale sell stock customer', run: () => openFormModal('sale') },
+      { label: '+ Pay Staff Salary / Advance', tag: 'Action', search: 'pay salary advance hr payroll', run: () => openFormModal('salaryPayment') },
+      { label: '+ Create New ERP User (Admin)', tag: 'IAM', search: 'create user admin role permission invite', run: () => { switchView('users'); if (isCurrentAdmin()) openFormModal('user'); } },
+      { label: 'My Profile & Avatar Settings', tag: 'Account', search: 'my profile avatar photo password phone email session', run: () => switchView('profile') },
+      { label: 'Company & Receipt Settings', tag: 'Settings', search: 'settings company letterhead margin security stock policy', run: () => switchView('setup') },
+      ...state.projects.map((p) => ({ label: `${p.id} · ${p.name}`, tag: p.vertical, search: `${p.id} ${p.name} ${p.client} ${p.vertical} ${p.location}`, run: () => { state.selectedProjectId = p.id; switchView('project-detail'); } })),
+      ...state.materials.map((m) => ({ label: `Stock: ${m.name}`, tag: 'Warehouse', search: `${m.name} ${m.unit} warehouse stock`, run: () => { state.filters.stock.q = m.name; switchView('stock'); } })),
+      ...state.employees.map((e) => ({ label: `Staff: ${e.name} (${e.designation})`, tag: e.office || e.projectId, search: `${e.name} ${e.designation} ${e.office} ${e.projectId} hr payroll`, run: () => { state.selectedEmpId = e.id; state.hrTab = 'employees'; switchView('hr'); } })),
+      ...OFFICES.map((o) => ({ label: `Branch Expenses: ${o}`, tag: 'Office', search: `${o} office expense rent food stationery`, run: () => { state.filters.officeExpenses.office = o; switchView('office-expenses'); } }))
+    ];
+    return items;
+  }
+
+  function renderCmdList(query = '') {
+    const idx = buildGlobalIndex();
+    const matches = idx.map((it) => ({ it, res: fuzzyScore(query, `${it.label} ${it.tag} ${it.search}`) }))
+      .filter((x) => x.res.matched)
+      .sort((a, b) => b.res.score - a.res.score)
+      .slice(0, 12);
+
+    cmdList.innerHTML = matches.length ? matches.map((m, i) => `
+      <li><button type="button" data-cmd-idx="${i}"><span>${esc(m.it.label)}${query && !m.res.exact ? ' <span class="badge pos">fuzzy</span>' : ''}</span><span class="mono" style="font-size:11px;color:var(--ink-muted);">${esc(m.it.tag)}</span></button></li>
+    `).join('') : `<li style="padding:14px;color:var(--ink-muted);font-size:13px;">No matches for "${esc(query)}".</li>`;
+
+    cmdList.querySelectorAll('button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        cmdDialog.close();
+        matches[Number(btn.dataset.cmdIdx)].it.run();
+      });
+    });
+  }
+
+  function openCmd(preset = '') {
+    cmdInput.value = preset;
+    renderCmdList(preset);
+    cmdDialog.showModal();
+    cmdInput.focus();
+  }
+
+  cmdInput.addEventListener('input', (e) => renderCmdList(e.target.value));
+  document.getElementById('cmdTrigger').addEventListener('click', () => openCmd());
+  document.getElementById('quickRecordBtn').addEventListener('click', () => openCmd('+ '));
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if (cmdDialog.open) cmdDialog.close(); else openCmd();
+    }
+  });
+
+  // ==================== 8. NAVIGATION, DELEGATED EVENTS & THEME ====================
+  const VIEW_LABELS = {
+    overview: 'Overview', projects: 'Projects', 'project-detail': 'Project Ledger',
+    'client-payments': 'Client Payments', purchases: 'Purchases', stock: 'Warehouse Stock',
+    'supplier-payments': 'Supplier Payments', sales: 'Material Sales',
+    'project-expenses': 'Project & Labor Expenses', 'office-expenses': 'Office Expenses',
+    hr: 'HR & Payroll', parties: 'Suppliers & Customers', users: 'Users & Roles',
+    setup: 'Settings & Setup', profile: 'My Profile'
+  };
+
+  function bindSearchInput(id, onChange) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('input', (e) => {
+      const pos = e.target.selectionStart;
+      onChange(e.target.value);
+      const next = document.getElementById(id);
+      if (next) { next.focus(); next.setSelectionRange(pos, pos); }
+    });
+  }
+
+  function renderCurrentView() {
+    updateSidebarCounts();
+    const map = {
+      overview: renderOverview, projects: renderProjects, 'project-detail': renderProjectDetail,
+      'client-payments': renderClientPayments, purchases: renderPurchases, stock: renderStock,
+      'supplier-payments': renderSupplierPayments, sales: renderSales,
+      'project-expenses': renderProjectExpenses, 'office-expenses': renderOfficeExpenses,
+      hr: renderHR, parties: renderParties, users: renderUsersAndRoles,
+      setup: renderSetup, profile: renderProfile
+    };
+    (map[state.activeView] || renderOverview)();
+  }
+
+  function switchView(viewId) {
+    state.activeView = viewId;
+    document.querySelectorAll('.view-panel').forEach((p) => p.classList.toggle('active', p.id === `view-${viewId}`));
+    document.querySelectorAll('.nav-item[data-view], #sideProfileBtn').forEach((b) => {
+      const active = b.dataset.view === viewId || (viewId === 'project-detail' && b.dataset.view === 'projects');
+      if (active) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+    document.getElementById('breadcrumbActive').textContent = VIEW_LABELS[viewId] || viewId;
+    closeDrawer();
+    renderCurrentView();
+    window.scrollTo({ top: 0 });
+  }
+
+  // Mobile Drawer
+  const sidebar = document.getElementById('sidebar');
+  const backdrop = document.getElementById('sidebarBackdrop');
+  const menuBtn = document.getElementById('menuBtn');
+  function closeDrawer() { sidebar.classList.remove('open'); backdrop.classList.remove('open'); menuBtn.setAttribute('aria-expanded', 'false'); }
+  menuBtn.addEventListener('click', () => {
+    const open = !sidebar.classList.contains('open');
+    sidebar.classList.toggle('open', open); backdrop.classList.toggle('open', open); menuBtn.setAttribute('aria-expanded', String(open));
+  });
+  backdrop.addEventListener('click', closeDrawer);
+
+  // Global delegated click handler for views, sorting, forms, receipts, delete guards, exports
+  document.addEventListener('click', (e) => {
+    const navBtn = e.target.closest('.nav-item[data-view], #sideProfileBtn, [data-nav]');
+    if (navBtn) { e.preventDefault(); switchView(navBtn.dataset.view || navBtn.dataset.nav); return; }
+
+    const usersTab = e.target.closest('[data-users-tab]');
+    if (usersTab) { state.usersTab = usersTab.dataset.usersTab; renderUsersAndRoles(); return; }
+
+    const selRole = e.target.closest('[data-select-role]');
+    if (selRole) { state.selectedRoleId = selRole.dataset.selectRole; renderUsersAndRoles(); return; }
+
+    const setupTab = e.target.closest('[data-setup-tab]');
+    if (setupTab) { state.setupTab = setupTab.dataset.setupTab; renderSetup(); return; }
+
+    const editUsr = e.target.closest('[data-edit-user]');
+    if (editUsr) { openFormModal('user', { userId: editUsr.dataset.editUser }); return; }
+
+    const togUsr = e.target.closest('[data-toggle-user]');
+    if (togUsr) {
+      const usr = state.users.find((u) => u.id === togUsr.dataset.toggleUser);
+      usr.active = !usr.active;
+      logAudit('SECURITY', usr.id, `Admin ${usr.active ? 'activated' : 'suspended'} user ${usr.name}`);
+      showToast(`${usr.name} is now ${usr.active ? 'Active' : 'Suspended'}.`, usr.active ? 'ok' : 'warn');
+      renderCurrentView();
+      return;
+    }
+
+    const openProj = e.target.closest('[data-open-proj]');
+    if (openProj) { state.selectedProjectId = openProj.dataset.openProj; switchView('project-detail'); return; }
+
+    const sortTh = e.target.closest('th[data-sort-view]');
+    if (sortTh) {
+      const v = sortTh.dataset.sortView, c = sortTh.dataset.sortCol;
+      const cur = state.sort[v];
+      state.sort[v] = { col: c, dir: cur && cur.col === c && cur.dir === 'asc' ? 'desc' : 'asc' };
+      renderCurrentView();
+      return;
+    }
+
+    const formBtn = e.target.closest('[data-open-form]');
+    if (formBtn) { openFormModal(formBtn.dataset.openForm, { projectId: formBtn.dataset.presetProj }); return; }
+
+    const rcptBtn = e.target.closest('[data-print-receipt]');
+    if (rcptBtn) { openReceiptModal(rcptBtn.dataset.printReceipt); return; }
+
+    const hrTab = e.target.closest('[data-hr-tab]');
+    if (hrTab) { state.hrTab = hrTab.dataset.hrTab; renderHR(); return; }
+
+    const empRow = e.target.closest('[data-select-emp]');
+    if (empRow) { state.selectedEmpId = empRow.dataset.selectEmp; renderHR(); return; }
+
+    const ptyTab = e.target.closest('[data-party-tab]');
+    if (ptyTab) { state.partyTab = ptyTab.dataset.partyTab; renderParties(); return; }
+
+    const delPur = e.target.closest('[data-del-purchase]');
+    if (delPur) {
+      const pid = delPur.dataset.delPurchase;
+      const pur = state.purchases.find((p) => p.id === pid);
+      const stockRows = Object.fromEntries(computeStockRows().map((r) => [r.id, r]));
+      const blocker = state.settings.enforceDeleteBlocker ? pur.items.find((it) => (stockRows[it.materialId].boughtQty - it.qty) < stockRows[it.materialId].soldQty) : null;
+      if (blocker) {
+        const m = getMaterial(blocker.materialId);
+        logAudit('BLOCKED', pid, `Delete blocked: removing ${m.name} would cause negative stock`);
+        showToast(`Atomic Delete Blocked: Removing ${pid} would push ${m.name} below already-sold stock.`, 'err');
+      } else {
+        state.purchases = state.purchases.filter((p) => p.id !== pid);
+        logAudit('DELETE', pid, `Deleted purchase invoice ${pid}`);
+        showToast(`Purchase ${pid} deleted cleanly.`, 'warn');
+        renderCurrentView();
+      }
+      return;
+    }
+
+    const collectSale = e.target.closest('[data-collect-sale]');
+    if (collectSale) {
+      const s = state.sales.find((x) => x.id === collectSale.dataset.collectSale);
+      const due = saleDue(s);
+      s.payments.push({ date: todayISO, amount: due, method: 'Bank Transfer (BEFTN/RTGS)' });
+      logAudit('CREATE', s.id, `Collected remaining sale due ${fmtBDT(due)}`);
+      showToast(`Collected ${fmtBDT(due)} for ${s.id}.`);
+      renderCurrentView();
+      return;
+    }
+
+    const expAct = e.target.closest('[data-action^="export-"]');
+    if (expAct) {
+      const kind = expAct.dataset.action;
+      if (kind === 'export-overview' || kind === 'export-projects') {
+        downloadCSV('sddl-projects.csv', ['Code', 'Project', 'Vertical', 'Location', 'Budget', 'Received', 'Cost', 'Due'],
+          state.projects.map((p) => { const s = projectStats(p); return [p.id, p.name, p.vertical, p.location, p.budget, s.received, s.totalCost, s.due]; }));
+      } else if (kind === 'export-client-payments') {
+        downloadCSV('sddl-client-payments.csv', ['Receipt', 'Date', 'Project', 'Type', 'Method', 'Amount'],
+          state.clientPayments.map((c) => [c.id, c.date, c.projectId, c.type, c.method, c.amount]));
+      } else if (kind === 'export-purchases') {
+        downloadCSV('sddl-purchases.csv', ['Invoice', 'Date', 'Supplier', 'Project', 'Total'],
+          state.purchases.map((p) => [p.id, p.date, getSupplier(p.supplierId)?.name, p.projectId || 'Warehouse', purchaseTotal(p)]));
+      } else if (kind === 'export-stock') {
+        downloadCSV('sddl-warehouse-stock.csv', ['Material', 'Unit', 'Bought', 'Sold', 'InStock', 'AvgRate', 'Value'],
+          computeStockRows().map((r) => [r.name, r.unit, r.boughtQty, r.soldQty, r.inStock, r.avgRate.toFixed(2), r.value.toFixed(2)]));
+      } else if (kind === 'export-sales') {
+        downloadCSV('sddl-sales.csv', ['Ref', 'Date', 'Customer', 'Net', 'Received', 'Due'],
+          state.sales.map((s) => [s.id, s.date, getCustomer(s.customerId)?.name, saleNet(s), saleReceived(s), saleDue(s)]));
+      } else if (kind === 'export-project-expenses') {
+        downloadCSV('sddl-project-expenses.csv', ['Date', 'Project', 'WorkHead', 'SubCategory', 'Description', 'PaidTo', 'Amount'],
+          state.projectExpenses.map((e) => [e.date, e.projectId, e.parent, e.child, e.desc, e.paidTo, e.amount]));
+      }
+    }
+  });
+
+  // Delegated permission matrix checkbox toggle
+  document.addEventListener('change', (e) => {
+    const cb = e.target.closest('[data-perm-role]');
+    if (!cb) return;
+    const role = getRole(cb.dataset.permRole);
+    if (!role || role.slug === 'super_admin' || !isCurrentAdmin()) return;
+    const mod = cb.dataset.permMod, act = cb.dataset.permAct;
+    const list = role.perms[mod] ? [...role.perms[mod]] : [];
+    role.perms[mod] = cb.checked ? (list.includes(act) ? list : [...list, act]) : list.filter((x) => x !== act);
+    logAudit('UPDATE', role.slug, `${cb.checked ? 'Granted' : 'Revoked'} "${act}" on ${mod} for ${role.name}`);
+    showToast(`${role.name}: ${cb.checked ? 'granted' : 'revoked'} ${act} on ${mod}.`);
+  });
+
+  // Two-State Dark Mode Toggle (Modern Web Guidance)
+  const metaScheme = document.querySelector('meta[name="color-scheme"]');
+  const STORAGE_KEY = 'sddl-color-scheme';
+  const sysScheme = () => (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  const renderedScheme = () => { try { const v = localStorage.getItem(STORAGE_KEY); if (v === 'light' || v === 'dark') return v; } catch {} return sysScheme(); };
+  document.getElementById('themeToggle').addEventListener('click', () => {
+    const target = renderedScheme() === 'dark' ? 'light' : 'dark';
+    if (target === sysScheme()) { try { localStorage.removeItem(STORAGE_KEY); } catch {} metaScheme.content = 'light dark'; }
+    else { try { localStorage.setItem(STORAGE_KEY, target); } catch {} metaScheme.content = target; }
+  });
+  window.addEventListener('storage', (e) => { if (e.key === STORAGE_KEY) metaScheme.content = e.newValue ?? 'light dark'; });
+
+  // Light-dismiss dialog fallback (Modern Web Guidance)
+  if (!('closedBy' in HTMLDialogElement.prototype)) {
+    const outside = (e, d) => { const r = d.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
+    for (const d of [formDialog, cmdDialog, receiptDialog]) {
+      let pressed = false;
+      d.addEventListener('pointerdown', (e) => { pressed = outside(e, d); });
+      d.addEventListener('pointerup', (e) => { if (pressed && outside(e, d)) d.close(); });
+    }
+  }
+  [formDialog, cmdDialog, receiptDialog].forEach((d) => d.addEventListener('close', () => { d.returnValue = ''; }));
+
+  // Expose fuzzyScore for automated verification
+  window.__sddlFuzzyScore = fuzzyScore;
+
+  // Initial render
+  renderCurrentView();
+})();

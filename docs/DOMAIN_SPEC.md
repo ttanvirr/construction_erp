@@ -32,17 +32,28 @@ All currency calculations use `decimal.js` (ROUND_HALF_UP to 2 decimal places) b
 
 ---
 
-## 2. Project Kinds & 2-Level Expense Category Rules
+## 2. Project Kinds, Revenue Verticals & 2-Level Expense Category Rules
 
-- Every `project` has `kind`:
-  - `direct` — Direct / lump-sum or turnkey work.
-  - `project` — Project-wise detailed construction site.
-- `expense_categories` supports up to **2 levels** (`parent_id` nullable; a child cannot have children).
-- A child category ALWAYS inherits `kind` from its parent.
-- Validation rule (`validateExpenseCategory(project, category)`):
-  1. `category.kind` MUST equal `project.kind`.
-  2. If `project.kind === "project"` and `category` has child categories, it CANNOT be selected directly — the user must pick a leaf sub-category.
-  3. **Rebuild Fix:** UI dropdowns dynamically filter eligible categories when a project is chosen, AND server-side Zod/service validation enforces the same rule.
+Confirmed directly from the client's handwritten ledger specifications for **Sahil Design & Development Limited (SDDL)**:
+
+- **Company Branches / Locations (Seeded Default Offices):**
+  1. **Shariatpur Office**
+  2. **Madaripur Office**
+  3. **Warehouse** (Central material store / godown)
+- **4 Core Business Verticals (`project.kind` + `project_category`):**
+  1. **Building Construction (`kind = "project"`, Project-wise):** Tracked per client across **8 Parent Work Heads**, each containing Material sub-items and **Labor Payment (Mistri)**:
+     - `Civil Work` → Materials (`Rod`, `Cement`, `Stone`, `Brick Chips`, `Bricks`, `Sylhet Sand`, `Local Sand`, `Vite Sand`, `Miscellaneous` e.g., `22 No. Guna`) + `Labor Payment`
+     - `Electrical Work`, `Plumbing Work`, `Tiles Work`, `Paint Work`, `Carpenter`, `Thai + S.S.`, `Grill Work` (each supporting Materials + Labor Payment)
+  2. **Design Services (`kind = "direct"`):** 7 scoped deliverables — `Structural Design`, `Architectural`, `Electrical`, `Plumbing`, `Approval Sheet Design`, `Cost Estimation`, `Approval Fee`.
+  3. **Piling Contracts (`kind = "direct"`):** Contract revenue minus direct job expenses (`Transportation`, `Machine`, `Labor Cost / Mistri`) → Job Net Margin.
+  4. **Interior Works (`kind = "direct"`):** Turnkey interior contracts & material/labor costs.
+- **Office Expense Categories (Per Branch):** `Staff Salary` (auto-synced 1:1 from HR, locked), `Office Rent`, `Food`, `Stationery`, `Utilities`, `Miscellaneous`.
+- **Standardized Payment Methods:** `Cash`, `Bank Transfer (BEFTN/RTGS)`, `Cheque`, `bKash`, `Nagad` (replacing unstandardized free-text input from the legacy draft ERP).
+- **2-Level Expense Category Validation (`validateExpenseCategory(project, category)`):**
+  1. `expense_categories` supports max depth 2 (`parent_id` nullable; child inherits `kind` from parent).
+  2. `category.kind` MUST equal `project.kind`.
+  3. If `project.kind === "project"` and `category` has children, it CANNOT be selected directly — UI uses grouped `<optgroup>` / cascading parent→child selectors so duplicate leaf names (like `"Labor Payment"`) always display their parent work head cleanly (`Civil Work → Labor Payment`).
+- **Typo-Tolerant Search Standard:** All ERP list searches and global `Ctrl+K` quick jump MUST support fuzzy/misspelling-tolerant matching (edit distance + Bangladesh construction term aliases such as `sylht`→`Sylhet Sand`, `bhiti/vitay`→`Vite Sand`, `pilling`→`Piling`, `mestion/mistri`→`Labor`, `shariyatpur`→`Shariatpur`, `semnt`→`Cement`).
 
 ---
 

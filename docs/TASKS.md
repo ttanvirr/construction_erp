@@ -19,14 +19,14 @@
 - [x] Create shared design token stylesheet (`design-preview/tokens.css`) and preview launcher (`design-preview/index.html`)
 - [x] Build `design-preview/public-site.html` (plus archive previews `projects.html` and `journal.html`) for **Sahil Design & Development Limited (SDDL)** — calmer dark/light transition rhythm (white `#FFFFFF` Estimator), cleaned nav without Elevation item, All Works & All Journal CTAs, curtain-wipe + rolling-text button hover animations, modern multi-column SEO footer with understated full-width wordmark, social links & discreet `<dialog popover>` chat desk, narrow margins, big masked typography, butter-smooth scroll, parallax cards, 5 turnkey services, Bangladesh `Katha/Decimal/Sq Ft` estimator, and `HomeAndConstructionBusiness` JSON-LD
 - [x] Add mandatory SEO, GEO, WCAG 2.2 AA+ accessibility, and Core Web Vitals performance rules to `AGENTS.md`
-- [x] Build `design-preview/erp-dashboard.html` (lightweight ERP workspace: Company Overview, Project Detail + Printable A4 BDT Lakh/Crore Money Receipt modal, Purchases/Stock & integrated Sales/Customers, HR Daily-Prorated Payroll Ledger, Setup/RBAC/Audit, light/dark toggle, `Ctrl+K` command palette)
+- [x] Build complete interactive `design-preview/erp-dashboard.html` + `design-preview/erp-app.js` aligned with client's handwritten notes & BD construction ERP standards: grouped sidebar (without public website clutter; discreet `Live Site ↗` top-bar utility), all 4 verticals (Building Construction 8 Work Heads, Design 7 scopes, Piling Transport/Machine/Labor, Interior), Shariatpur/Madaripur/Warehouse branches, 12 views, 11 working preview CRUD forms (master-detail Purchases/Sales, cascading 2-level categories, strict Office XOR Project, 1:1 Salary↔OfficeExpense sync, atomic stock guards), column sorting, multi-filters, CSV export, Printable A4 BDT Money Receipt, Light/Dark mode, and misspelling-tolerant fuzzy search (`Ctrl+K` + all list filters)
 - [x] Validate preview scripts, asset links, and modern web guidance compliance (native `<dialog>`, scroll-driven parallax + fallback, system-aware color-scheme toggle)
 - [ ] User visual sign-off on SDDL design preview (adjust tokens/layout if requested before Phase 2)
 
 ## Phase 2 — Next.js Full-Stack, PostgreSQL & RBAC Scaffold (Next Up)
 - [ ] Initialize Next.js App Router + TypeScript strict + Tailwind v4 + shadcn/ui + `decimal.js` + Zod + Vitest
 - [ ] Set up Drizzle ORM + Neon PostgreSQL schema & initial migration
-- [ ] Set up Better Auth + 6-role RBAC middleware + `audit_logs`
+- [ ] Set up Better Auth + dynamic Roles & Permissions (`roles`, `role_permissions`), Admin User Management, Self-Service Profile (avatar, phone, password, sessions), Settings Console, and `audit_logs`
 - [ ] Configure `.env.example`, seed scripts, and GitHub Actions CI
 
 ## Phase 3 — Core ERP: Projects, Setup & Parties
