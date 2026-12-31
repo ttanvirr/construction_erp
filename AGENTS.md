@@ -92,3 +92,24 @@ Every public page, component, and ERP screen MUST be engineered with these four 
 4. **Performance (Core Web Vitals):**
    - Targets: Lighthouse **Performance ≥ 90**, **Accessibility ≥ 95**, **Best Practices ≥ 95**, **SEO ≥ 95**; **LCP ≤ 2.5s**, **CLS ≤ 0.1**, **INP ≤ 200ms**.
    - Optimize hero media (`fetchpriority="high"`, `next/image` AVIF/WebP, compressed looping MP4/WebM), reserve explicit `aspect-ratio`/dimensions on every image to prevent layout shift, animate only GPU-composited properties (`transform`, `opacity`), avoid heavy WebGL/chart bloat, and use indexed SQL aggregations/snapshots in ERP dashboards.
+
+---
+
+## 6. Whole-Project Security Standards (Public Site, CMS & ERP — Mandatory)
+
+Security is a first-class architectural constraint across every route, form, upload, and database query:
+
+1. **Zero-Trust Validation & Injection Defense:**
+   - Validate 100% of Server Actions, Route Handlers, CMS forms, and public inquiries server-side with strict **Zod** schemas (client validation is UX only).
+   - Use parameterized **Drizzle ORM** queries exclusively — never interpolate untrusted input into raw SQL.
+   - Never render untrusted CMS HTML via raw `dangerouslySetInnerHTML`; sanitize rich text with a strict allowlist (`rehype-sanitize` / DOMPurify) or structured JSON blocks to prevent Stored XSS.
+2. **Authentication, RBAC & Session Hardening:**
+   - Enforce `requirePermission(module, action)` on EVERY private API route and Server Action (both `/erp/*` and `/cms/*`) — never rely on hiding UI buttons.
+   - Use `HttpOnly`, `Secure`, `SameSite=Lax` session cookies, Argon2id/scrypt password hashing, login brute-force throttling, and idle session expiry.
+   - Keep `audit_logs` strictly append-only across financial, payroll, IAM, and CMS publish/SEO mutations.
+3. **Abuse Prevention & Rate Limiting:**
+   - Apply sliding-window rate limiting + honeypot anti-spam (and optional Turnstile if spam spikes) on `/api/inquiries`, `/api/auth/*`, and upload endpoints.
+   - Enforce strict upload validation: MIME + magic-byte verification (`image/jpeg`, `image/png`, `image/webp`, `image/avif`, `application/pdf` — block active SVG/HTML/executable uploads), size limits (`≤ 2 MB` avatars, `≤ 5 MB` CMS photos, `≤ 10 MB` ERP receipts), randomized UUID keys, and short-lived signed URLs (`60s` TTL) for private ERP files.
+4. **HTTP Security Headers & Indexing Isolation:**
+   - Enforce `Content-Security-Policy` (CSP), `Strict-Transport-Security` (HSTS), `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, and `X-Frame-Options: DENY`.
+   - Serve `X-Robots-Tag: noindex, nofollow` and `robots.txt` `Disallow` rules on `/erp/*`, `/cms/*`, `/login`, and `/api/*`.
