@@ -1,7 +1,8 @@
 /* ============================================================================
    Sahil Design & Development Limited (SDDL) — Website CMS & SEO/GEO Console
    Zero-dependency lightweight interactive preview with strict XSS escaping,
-   typo-tolerant search, live SERP/Canonical/JSON-LD/llms.txt/robots.txt editors,
+   typo-tolerant search, full CRUD + safe delete confirmations, column sorting,
+   filters, pagination, live SERP/Canonical/JSON-LD/llms.txt/robots.txt editors,
    Core Web Vitals analytics, and Security Posture controls.
    ============================================================================ */
 
@@ -50,12 +51,28 @@
   }
 
   // ==================== CMS STATE ====================
+  const CORE_ROUTES = new Set(['/', '/projects', '/journal', '/estimate', '/contact']);
+
   const state = {
     view: 'overview',
     range: '30d',
     seoTab: 'pages',
     settingsTab: 'brand',
-    filters: { projQ: '', projCat: 'all', projStatus: 'all', jQ: '', inqQ: '', inqStatus: 'all' },
+    pageSize: 5,
+    page: {},
+    sort: {
+      projects: { col: 'year', dir: 'desc' },
+      journal: { col: 'date', dir: 'desc' },
+      inquiries: { col: 'date', dir: 'desc' },
+      seoPages: { col: 'route', dir: 'asc' }
+    },
+    filters: {
+      projQ: '', projCat: 'all', projDistrict: 'all', projStatus: 'all',
+      jQ: '', jTopic: 'all', jStatus: 'all',
+      inqQ: '', inqSource: 'all', inqStatus: 'all',
+      seoQ: '',
+      auditQ: '', auditAction: 'all'
+    },
 
     site: {
       brandName: 'Sahil Design & Development Limited',
@@ -118,6 +135,24 @@
         seoTitle: 'Gazipur North-Light Industrial Campus | Precast Factory by SDDL',
         metaDesc: '1,12,000 sft sawtooth daylight industrial manufacturing and logistics bay in Konabari, Gazipur built by SDDL.',
         canonical: 'https://sddl.com.bd/projects/north-light-logistics-campus', robots: 'index, follow'
+      },
+      {
+        id: 'WP-5', title: 'Shariatpur Civic Clinic & Chambers', slug: 'shariatpur-civic-clinic-chambers', district: 'Shariatpur', category: 'Commercial',
+        area: '22,500 sft', floors: 'G + 5', year: 2025, duration: '20 Months', status: 'Published', featured: false,
+        cover: './assets/project-commercial.jpg',
+        summary: 'Six-story diagnostic and physician chamber block with deep veranda shading and acoustic exam suites.',
+        seoTitle: 'Shariatpur Civic Clinic & Chambers | SDDL Construction',
+        metaDesc: '22,500 sft healthcare and diagnostic building in Shariatpur Sadar engineered and delivered turnkey by SDDL.',
+        canonical: 'https://sddl.com.bd/projects/shariatpur-civic-clinic-chambers', robots: 'index, follow'
+      },
+      {
+        id: 'WP-6', title: 'Madaripur Riverfront Duplex', slug: 'madaripur-riverfront-duplex', district: 'Madaripur', category: 'Residential',
+        area: '6,800 sft', floors: 'G + 1', year: 2024, duration: '12 Months', status: 'Draft', featured: false,
+        cover: './assets/project-residence.jpg',
+        summary: 'Breezy two-story family duplex raised on deep RCC piles with deep monsoon eaves and brick louvres.',
+        seoTitle: 'Madaripur Riverfront Duplex Residence | SDDL Architecture',
+        metaDesc: 'Climate-adapted 6,800 sft duplex family home in Madaripur featuring raised plinth, deep eaves, and natural cross-ventilation.',
+        canonical: 'https://sddl.com.bd/projects/madaripur-riverfront-duplex', robots: 'index, follow'
       }
     ],
 
@@ -153,6 +188,22 @@
         seoTitle: 'Dhaka Building Ground Coverage & FAR Guide for 5-10 Katha Plots',
         metaDesc: 'Architectural guide to ground coverage, RAJUK setbacks, and floor area ratios for urban residential plots in Bangladesh.',
         canonical: 'https://sddl.com.bd/journal/dhaka-ground-coverage-far-building-rules'
+      },
+      {
+        id: 'JP-5', title: 'Selecting 500W TMT rebar & Sylhet sand ratios for coastal plots', slug: '500w-tmt-rebar-sylhet-sand-ratios-bangladesh',
+        category: 'Concrete Tech', author: 'Engr. Arif Hossain', date: '2026-10-14', readMin: 5, status: 'Published',
+        excerpt: 'Field QA checklists for fineness modulus (FM 2.5+) sand testing, concrete cover blocks, and slump control.',
+        seoTitle: '500W Rebar & Sylhet Sand QA Guide for Bangladesh Construction',
+        metaDesc: 'On-site material testing benchmarks for 500W TMT steel, Sylhet sand fineness modulus, and M25-M30 concrete mixes.',
+        canonical: 'https://sddl.com.bd/journal/500w-tmt-rebar-sylhet-sand-ratios-bangladesh'
+      },
+      {
+        id: 'JP-6', title: 'Cast-in-situ vs. precast piling cost breakdown in Padma basin districts', slug: 'cast-in-situ-vs-precast-piling-padma-basin',
+        category: 'Geotechnical', author: 'Engr. Mahmudul Hasan', date: '2026-09-22', readMin: 7, status: 'Published',
+        excerpt: 'Comparing rig mobilization, bentonite stabilization, and per-foot BDT rates in Shariatpur and Madaripur alluvial soil.',
+        seoTitle: 'Cast-in-Situ vs Precast Piling Cost in Shariatpur & Madaripur',
+        metaDesc: 'BDT piling cost comparison, rig mobilization factors, and bore-log guidance for alluvial soils in Shariatpur and Madaripur.',
+        canonical: 'https://sddl.com.bd/journal/cast-in-situ-vs-precast-piling-padma-basin'
       }
     ],
 
@@ -173,18 +224,20 @@
     },
 
     inquiries: [
-      { id: 'INQ-104', date: '2026-12-31', name: 'Engr. Tariqul Islam', phone: '+880 1716-220491', location: 'Uttara Sector 11, Dhaka', source: 'Cost Estimator', status: 'New', message: '5 katha plot, 6 storeys (11,880 sft), estimated Tk 3.68 Cr – Tk 4.32 Cr. Requesting soil test & BOQ meeting.' },
-      { id: 'INQ-103', date: '2026-12-30', name: 'Dr. Kamruzzaman', phone: '+880 1819-440129', location: 'Shariatpur Sadar', source: 'Contact Form', status: 'New', message: 'Need architectural + RAJUK/Pourashava approval drawings and turnkey construction for 6.5 decimal family home.' },
-      { id: 'INQ-102', date: '2026-12-27', name: 'Nusrat Jahan', phone: '+880 1711-889204', location: 'Madaripur', source: 'Studio Chat', status: 'Site Visit', message: 'Interested in complete interior renovation for 2,600 sft duplex residence.' },
-      { id: 'INQ-101', date: '2026-12-19', name: 'Mr. Rony', phone: '+880 1712-991044', location: 'Shariatpur', source: 'Contact Form', status: 'Converted to ERP', message: 'Cast-in-situ piling & approval sheet design package.' }
+      { id: 'INQ-106', date: '2026-12-31', name: 'Engr. Tariqul Islam', phone: '+880 1716-220491', location: 'Uttara Sector 11, Dhaka', source: 'Cost Estimator', status: 'New', message: '5 katha plot, 6 storeys (11,880 sft), estimated Tk 3.68 Cr – Tk 4.32 Cr. Requesting soil test & BOQ meeting.', internalNote: 'Assigned to Dhaka architectural desk for Thursday slot.' },
+      { id: 'INQ-105', date: '2026-12-30', name: 'Dr. Kamruzzaman', phone: '+880 1819-440129', location: 'Shariatpur Sadar', source: 'Contact Form', status: 'New', message: 'Need architectural + RAJUK/Pourashava approval drawings and turnkey construction for 6.5 decimal family home.', internalNote: '' },
+      { id: 'INQ-104', date: '2026-12-27', name: 'Nusrat Jahan', phone: '+880 1711-889204', location: 'Madaripur', source: 'Studio Chat', status: 'Site Visit', message: 'Interested in complete interior renovation for 2,600 sft duplex residence.', internalNote: 'Site measurement scheduled 02 Jan 2027.' },
+      { id: 'INQ-103', date: '2026-12-22', name: 'Md. Ashrafuzzaman', phone: '+880 1911-334210', location: 'Bashundhara R/A, Dhaka', source: 'Cost Estimator', status: 'Contacted', message: '4 katha residential plot, G+5 turnkey architectural build. Wants structural BOQ estimate.', internalNote: 'Sent sample BOQ & fee schedule via WhatsApp.' },
+      { id: 'INQ-102', date: '2026-12-19', name: 'Mr. Rony', phone: '+880 1712-991044', location: 'Shariatpur', source: 'Contact Form', status: 'Converted to ERP', message: 'Cast-in-situ piling & approval sheet design package.', internalNote: 'Converted to ERP projects P-002 & P-003.' },
+      { id: 'INQ-101', date: '2026-12-14', name: 'Farhana Yasmin', phone: '+880 1755-612098', location: 'Dhanmondi, Dhaka', source: 'Studio Chat', status: 'Archived', message: 'Requested quotation for 1,800 sft apartment interior fit-out.', internalNote: 'Client postponed until Q3.' }
     ],
 
     seoPages: [
-      { route: '/', title: 'Sahil Design & Development Limited (SDDL) — Architecture & Construction', desc: 'Architecture, structural engineering, interiors, and turnkey construction across Dhaka, Shariatpur, Madaripur, and Bangladesh.', canonical: 'https://sddl.com.bd/', robots: 'index, follow', og: 'sddl-home.jpg', schema: 'HomeAndConstructionBusiness' },
-      { route: '/projects', title: 'All Works — Sahil Design & Development Limited (SDDL)', desc: 'Explore completed residential, commercial, mixed-use, and industrial projects built across Bangladesh by SDDL.', canonical: 'https://sddl.com.bd/projects', robots: 'index, follow', og: 'sddl-works.jpg', schema: 'CollectionPage + BreadcrumbList' },
-      { route: '/journal', title: 'Field Journal — Engineering & Architecture Notes | SDDL', desc: 'Concrete curing, passive terracotta shading, SPT soil profiling, and Dhaka building rule guides written by SDDL engineers.', canonical: 'https://sddl.com.bd/journal', robots: 'index, follow', og: 'sddl-journal.jpg', schema: 'Blog + Article' },
-      { route: '/estimate', title: 'Bangladesh Construction Cost Estimator (Katha / Decimal / Sq Ft) | SDDL', desc: 'Calculate realistic BDT turnkey construction budgets in Taka Lakh and Crore using Katha, Decimal, or Sq Ft.', canonical: 'https://sddl.com.bd/estimate', robots: 'index, follow', og: 'sddl-estimate.jpg', schema: 'WebApplication + FAQPage' },
-      { route: '/contact', title: 'Contact & Offices — Sahil Design & Development Limited (SDDL)', desc: 'Book a plot consultation or visit our Dhaka, Shariatpur, and Madaripur offices.', canonical: 'https://sddl.com.bd/contact', robots: 'index, follow', og: 'sddl-contact.jpg', schema: 'ContactPage + LocalBusiness' }
+      { id: 'SEO-1', route: '/', title: 'Sahil Design & Development Limited (SDDL) — Architecture & Construction', desc: 'Architecture, structural engineering, interiors, and turnkey construction across Dhaka, Shariatpur, Madaripur, and Bangladesh.', canonical: 'https://sddl.com.bd/', robots: 'index, follow', og: 'sddl-home.jpg', schema: 'HomeAndConstructionBusiness' },
+      { id: 'SEO-2', route: '/projects', title: 'All Works — Sahil Design & Development Limited (SDDL)', desc: 'Explore completed residential, commercial, mixed-use, and industrial projects built across Bangladesh by SDDL.', canonical: 'https://sddl.com.bd/projects', robots: 'index, follow', og: 'sddl-works.jpg', schema: 'CollectionPage + BreadcrumbList' },
+      { id: 'SEO-3', route: '/journal', title: 'Field Journal — Engineering & Architecture Notes | SDDL', desc: 'Concrete curing, passive terracotta shading, SPT soil profiling, and Dhaka building rule guides written by SDDL engineers.', canonical: 'https://sddl.com.bd/journal', robots: 'index, follow', og: 'sddl-journal.jpg', schema: 'Blog + Article' },
+      { id: 'SEO-4', route: '/estimate', title: 'Bangladesh Construction Cost Estimator (Katha / Decimal / Sq Ft) | SDDL', desc: 'Calculate realistic BDT turnkey construction budgets in Taka Lakh and Crore using Katha, Decimal, or Sq Ft.', canonical: 'https://sddl.com.bd/estimate', robots: 'index, follow', og: 'sddl-estimate.jpg', schema: 'WebApplication + FAQPage' },
+      { id: 'SEO-5', route: '/contact', title: 'Contact & Offices — Sahil Design & Development Limited (SDDL)', desc: 'Book a plot consultation or visit our Dhaka, Shariatpur, and Madaripur offices.', canonical: 'https://sddl.com.bd/contact', robots: 'index, follow', og: 'sddl-contact.jpg', schema: 'ContactPage + LocalBusiness' }
     ],
 
     llmsTxt: `# Sahil Design & Development Limited (SDDL)
@@ -206,7 +259,11 @@
 
     audit: [
       { ts: '2026-12-31 14:40', actor: 'Ar. Nabila Karim', action: 'PUBLISH', entity: '/projects/dhanmondi-27', summary: 'Updated project canonical URL & meta description' },
-      { ts: '2026-12-30 18:10', actor: 'Rony / Admin', action: 'SECURITY', entity: 'robots.txt + Headers', summary: 'Verified X-Robots-Tag noindex & CSP policy on /erp/* and /cms/*' }
+      { ts: '2026-12-30 18:10', actor: 'Rony / Admin', action: 'SECURITY', entity: 'robots.txt + Headers', summary: 'Verified X-Robots-Tag noindex & CSP policy on /erp/* and /cms/*' },
+      { ts: '2026-12-29 11:25', actor: 'Ar. Nabila Karim', action: 'CREATE', entity: '/journal/dhaka-ground-coverage-far', summary: 'Drafted FAR & ground coverage guide for 5-10 katha plots' },
+      { ts: '2026-12-27 16:05', actor: 'Ar. Nabila Karim', action: 'UPDATE', entity: 'INQ-104', summary: 'Moved Nusrat Jahan inquiry to Site Visit' },
+      { ts: '2026-12-24 10:15', actor: 'Rony / Admin', action: 'REVALIDATE', entity: 'ISR Cache', summary: 'Revalidated homepage & estimator pricing cache' },
+      { ts: '2026-12-20 15:50', actor: 'Ar. Nabila Karim', action: 'PUBLISH', entity: '/llms.txt', summary: 'Updated AI search /llms.txt service summary' }
     ]
   };
 
@@ -221,6 +278,83 @@
     document.getElementById('cmsCountJournal').textContent = state.journal.length;
     document.getElementById('cmsCountInq').textContent = state.inquiries.filter((i) => i.status === 'New').length;
   }
+
+  // ==================== SORTING, PAGINATION & SAFE DELETE HELPERS ====================
+  function sortRows(key, rows, getters) {
+    const s = state.sort[key];
+    if (!s || !getters[s.col]) return rows;
+    const g = getters[s.col];
+    const mult = s.dir === 'asc' ? 1 : -1;
+    return [...rows].sort((a, b) => {
+      const va = g(a), vb = g(b);
+      if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * mult;
+      return String(va ?? '').localeCompare(String(vb ?? '')) * mult;
+    });
+  }
+
+  function thSort(key, col, label, isNum = false) {
+    const s = state.sort[key];
+    const cls = s && s.col === col ? (s.dir === 'asc' ? 'sort-asc' : 'sort-desc') : '';
+    return `<th class="sortable ${cls} ${isNum ? 'num' : ''}" data-sort-table="${key}" data-sort-col="${col}">${label}</th>`;
+  }
+
+  function paginate(key, rows) {
+    const size = state.pageSize || 5;
+    const total = rows.length;
+    const pages = Math.max(1, Math.ceil(total / size));
+    const current = Math.min(Math.max(1, state.page[key] || 1), pages);
+    state.page[key] = current;
+    const startIdx = (current - 1) * size;
+    return {
+      items: rows.slice(startIdx, startIdx + size),
+      total, pages, current,
+      from: total === 0 ? 0 : startIdx + 1,
+      to: Math.min(startIdx + size, total)
+    };
+  }
+
+  function pagerHTML(key, pg) {
+    const nums = [];
+    for (let i = 1; i <= pg.pages; i++) {
+      if (pg.pages <= 7 || i === 1 || i === pg.pages || Math.abs(i - pg.current) <= 1) {
+        nums.push(`<button class="pager-btn" type="button" data-page-table="${key}" data-page-num="${i}" ${i === pg.current ? 'aria-current="page"' : ''}>${i}</button>`);
+      } else if (nums[nums.length - 1] !== '<span>…</span>') {
+        nums.push('<span>…</span>');
+      }
+    }
+    return `
+      <div class="pager">
+        <div>Showing <strong>${pg.from}–${pg.to}</strong> of <strong>${pg.total}</strong></div>
+        <div class="pager-controls">
+          <label style="display:inline-flex;align-items:center;gap:5px;">Rows
+            <select class="cms-select" data-page-size-select style="height:28px;font-size:11px;padding:0 6px;">
+              ${[5, 10, 25].map((n) => `<option value="${n}" ${state.pageSize === n ? 'selected' : ''}>${n}</option>`).join('')}
+            </select>
+          </label>
+          <button class="pager-btn" type="button" data-page-table="${key}" data-page-num="${pg.current - 1}" ${pg.current <= 1 ? 'disabled' : ''}>Prev</button>
+          ${nums.join('')}
+          <button class="pager-btn" type="button" data-page-table="${key}" data-page-num="${pg.current + 1}" ${pg.current >= pg.pages ? 'disabled' : ''}>Next</button>
+        </div>
+      </div>
+    `;
+  }
+
+  const confirmDialog = document.getElementById('confirmDialog');
+  let pendingConfirm = null;
+  function confirmDelete(title, message, btnText, onConfirm) {
+    document.getElementById('confirmTitle').textContent = title;
+    document.getElementById('confirmMsg').textContent = message;
+    document.getElementById('confirmOkBtn').textContent = btnText || 'Delete';
+    pendingConfirm = onConfirm;
+    confirmDialog.showModal();
+  }
+  document.getElementById('confirmCancelBtn').addEventListener('click', () => { pendingConfirm = null; confirmDialog.close(); });
+  document.getElementById('confirmOkBtn').addEventListener('click', () => {
+    const fn = pendingConfirm;
+    pendingConfirm = null;
+    confirmDialog.close();
+    if (fn) fn();
+  });
 
   // ==================== VIEW RENDERERS ====================
   function renderOverview() {
@@ -320,11 +454,17 @@
 
   function renderProjects() {
     const f = state.filters;
-    const rows = state.projects.filter((p) => {
+    const districts = [...new Set(state.projects.map((p) => p.district))].sort();
+    const filtered = state.projects.filter((p) => {
       if (f.projCat !== 'all' && p.category !== f.projCat) return false;
+      if (f.projDistrict !== 'all' && p.district !== f.projDistrict) return false;
       if (f.projStatus !== 'all' && p.status !== f.projStatus) return false;
       return fuzzyMatch(f.projQ, `${p.title} ${p.district} ${p.category} ${p.slug} ${p.seoTitle}`);
     });
+    const rows = sortRows('projects', filtered, {
+      title: (r) => r.title, district: (r) => r.district, year: (r) => r.year, status: (r) => r.status
+    });
+    const pg = paginate('projects', rows);
 
     document.getElementById('view-projects').innerHTML = `
       <div class="view-head">
@@ -336,6 +476,10 @@
           <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
           <input type="search" id="pQ" value="${esc(f.projQ)}" placeholder="Fuzzy search project, district, slug, SEO title…">
         </div>
+        <select class="cms-select" id="pDist">
+          <option value="all">All Districts</option>
+          ${districts.map((d) => `<option value="${esc(d)}" ${f.projDistrict === d ? 'selected' : ''}>${esc(d)}</option>`).join('')}
+        </select>
         <select class="cms-select" id="pCat">
           <option value="all">All Categories</option>
           ${['Residential', 'Commercial', 'Mixed-Use', 'Industrial'].map((c) => `<option ${f.projCat === c ? 'selected' : ''}>${c}</option>`).join('')}
@@ -345,25 +489,39 @@
           <option value="Published" ${f.projStatus === 'Published' ? 'selected' : ''}>Published</option>
           <option value="Draft" ${f.projStatus === 'Draft' ? 'selected' : ''}>Draft</option>
         </select>
+        <button class="util-btn" type="button" id="pReset">Reset</button>
       </div>
       <div class="panel">
         <div class="table-scroll">
           <table class="ledger">
-            <thead><tr><th>Cover</th><th>Project &amp; URL Slug</th><th>District / Type</th><th>Specs</th><th>SEO Check</th><th>Status</th><th class="num">Actions</th></tr></thead>
+            <thead>
+              <tr>
+                <th>Cover</th>
+                ${thSort('projects', 'title', 'Project & URL Slug')}
+                ${thSort('projects', 'district', 'District / Type')}
+                ${thSort('projects', 'year', 'Year & Specs')}
+                <th>SEO Check</th>
+                ${thSort('projects', 'status', 'Status')}
+                <th class="num">Actions</th>
+              </tr>
+            </thead>
             <tbody>
-              ${rows.map((p) => {
+              ${pg.items.length === 0 ? `<tr><td colspan="7" style="text-align:center;color:var(--ink-muted);padding:24px;">No portfolio projects match the current filters.</td></tr>` : pg.items.map((p) => {
                 const seoOk = p.seoTitle.length <= 65 && p.metaDesc.length >= 80 && isSafeHttpsUrl(p.canonical);
                 return `
                   <tr>
                     <td><img class="thumb-sm" src="${esc(p.cover)}" alt="${esc(p.title)}"></td>
                     <td><strong>${esc(p.title)}</strong> ${p.featured ? '<span class="badge accent">Featured</span>' : ''}<div class="mono" style="font-size:11px;color:var(--ink-muted);">/projects/${esc(p.slug)}</div></td>
                     <td>${esc(p.district)} · <span class="badge">${esc(p.category)}</span></td>
-                    <td class="mono" style="font-size:12px;">${esc(p.area)} · ${esc(p.floors)}</td>
+                    <td class="mono" style="font-size:12px;">${p.year} · ${esc(p.area)} · ${esc(p.floors)}</td>
                     <td><span class="badge ${seoOk ? 'pos' : 'warn'}">${seoOk ? 'SEO Ready' : 'Check Meta'}</span></td>
                     <td><span class="badge ${p.status === 'Published' ? 'pos' : 'warn'}">${p.status}</span></td>
-                    <td class="num" style="white-space:nowrap;">
-                      <button class="row-btn" type="button" data-edit-proj="${p.id}">Edit &amp; SEO</button>
-                      <button class="row-btn" type="button" data-toggle-proj="${p.id}">${p.status === 'Published' ? 'Unpublish' : 'Publish'}</button>
+                    <td class="num">
+                      <div class="action-group">
+                        <button class="row-btn" type="button" data-edit-proj="${p.id}">Edit &amp; SEO</button>
+                        <button class="row-btn" type="button" data-toggle-proj="${p.id}">${p.status === 'Published' ? 'Unpublish' : 'Publish'}</button>
+                        <button class="row-btn danger" type="button" data-del-proj="${p.id}">Delete</button>
+                      </div>
                     </td>
                   </tr>
                 `;
@@ -371,15 +529,32 @@
             </tbody>
           </table>
         </div>
+        ${pagerHTML('projects', pg)}
       </div>
     `;
-    bindInput('pQ', (v) => { state.filters.projQ = v; renderProjects(); });
-    document.getElementById('pCat').addEventListener('change', (e) => { state.filters.projCat = e.target.value; renderProjects(); });
-    document.getElementById('pStat').addEventListener('change', (e) => { state.filters.projStatus = e.target.value; renderProjects(); });
+    bindInput('pQ', (v) => { state.filters.projQ = v; state.page.projects = 1; renderProjects(); });
+    document.getElementById('pDist').addEventListener('change', (e) => { state.filters.projDistrict = e.target.value; state.page.projects = 1; renderProjects(); });
+    document.getElementById('pCat').addEventListener('change', (e) => { state.filters.projCat = e.target.value; state.page.projects = 1; renderProjects(); });
+    document.getElementById('pStat').addEventListener('change', (e) => { state.filters.projStatus = e.target.value; state.page.projects = 1; renderProjects(); });
+    document.getElementById('pReset').addEventListener('click', () => {
+      state.filters.projQ = ''; state.filters.projCat = 'all'; state.filters.projDistrict = 'all'; state.filters.projStatus = 'all';
+      state.page.projects = 1; renderProjects();
+    });
   }
 
   function renderJournal() {
-    const rows = state.journal.filter((j) => fuzzyMatch(state.filters.jQ, `${j.title} ${j.category} ${j.author} ${j.slug}`));
+    const f = state.filters;
+    const topics = [...new Set(state.journal.map((j) => j.category))].sort();
+    const filtered = state.journal.filter((j) => {
+      if (f.jTopic !== 'all' && j.category !== f.jTopic) return false;
+      if (f.jStatus !== 'all' && j.status !== f.jStatus) return false;
+      return fuzzyMatch(f.jQ, `${j.title} ${j.category} ${j.author} ${j.slug}`);
+    });
+    const rows = sortRows('journal', filtered, {
+      title: (r) => r.title, category: (r) => r.category, date: (r) => r.date, status: (r) => r.status
+    });
+    const pg = paginate('journal', rows);
+
     document.getElementById('view-journal').innerHTML = `
       <div class="view-head">
         <div><h1>Field Journal (Engineering Articles)</h1><p class="view-sub">High-authority Bangladesh construction articles that drive organic SEO &amp; AI citations (GEO). Content sanitized against XSS on render.</p></div>
@@ -388,50 +563,92 @@
       <div class="toolbar">
         <div class="search-box">
           <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input type="search" id="jQ" value="${esc(state.filters.jQ)}" placeholder="Fuzzy search article title, topic, author…">
+          <input type="search" id="jQ" value="${esc(f.jQ)}" placeholder="Fuzzy search article title, topic, author…">
         </div>
+        <select class="cms-select" id="jTopic">
+          <option value="all">All Topics</option>
+          ${topics.map((tp) => `<option value="${esc(tp)}" ${f.jTopic === tp ? 'selected' : ''}>${esc(tp)}</option>`).join('')}
+        </select>
+        <select class="cms-select" id="jStat">
+          <option value="all">All Statuses</option>
+          <option value="Published" ${f.jStatus === 'Published' ? 'selected' : ''}>Published</option>
+          <option value="Draft" ${f.jStatus === 'Draft' ? 'selected' : ''}>Draft</option>
+        </select>
+        <button class="util-btn" type="button" id="jReset">Reset</button>
       </div>
       <div class="panel">
         <div class="table-scroll">
           <table class="ledger">
-            <thead><tr><th>Article &amp; Slug</th><th>Topic</th><th>Author</th><th>Date</th><th>Status</th><th class="num">Actions</th></tr></thead>
+            <thead>
+              <tr>
+                ${thSort('journal', 'title', 'Article & Slug')}
+                ${thSort('journal', 'category', 'Topic')}
+                <th>Author</th>
+                ${thSort('journal', 'date', 'Date')}
+                ${thSort('journal', 'status', 'Status')}
+                <th class="num">Actions</th>
+              </tr>
+            </thead>
             <tbody>
-              ${rows.map((j) => `
+              ${pg.items.length === 0 ? `<tr><td colspan="6" style="text-align:center;color:var(--ink-muted);padding:24px;">No journal articles match the current filters.</td></tr>` : pg.items.map((j) => `
                 <tr>
                   <td><strong>${esc(j.title)}</strong><div class="mono" style="font-size:11px;color:var(--ink-muted);">/journal/${esc(j.slug)} · ${j.readMin} min read</div></td>
                   <td><span class="badge">${esc(j.category)}</span></td>
                   <td>${esc(j.author)}</td>
                   <td class="mono">${j.date}</td>
                   <td><span class="badge ${j.status === 'Published' ? 'pos' : 'warn'}">${j.status}</span></td>
-                  <td class="num"><button class="row-btn" type="button" data-edit-journal="${j.id}">Edit &amp; SEO</button></td>
+                  <td class="num">
+                    <div class="action-group">
+                      <button class="row-btn" type="button" data-edit-journal="${j.id}">Edit &amp; SEO</button>
+                      <button class="row-btn" type="button" data-toggle-journal="${j.id}">${j.status === 'Published' ? 'Unpublish' : 'Publish'}</button>
+                      <button class="row-btn danger" type="button" data-del-journal="${j.id}">Delete</button>
+                    </div>
+                  </td>
                 </tr>
               `).join('')}
             </tbody>
           </table>
         </div>
+        ${pagerHTML('journal', pg)}
       </div>
     `;
-    bindInput('jQ', (v) => { state.filters.jQ = v; renderJournal(); });
+    bindInput('jQ', (v) => { state.filters.jQ = v; state.page.journal = 1; renderJournal(); });
+    document.getElementById('jTopic').addEventListener('change', (e) => { state.filters.jTopic = e.target.value; state.page.journal = 1; renderJournal(); });
+    document.getElementById('jStat').addEventListener('change', (e) => { state.filters.jStatus = e.target.value; state.page.journal = 1; renderJournal(); });
+    document.getElementById('jReset').addEventListener('click', () => {
+      state.filters.jQ = ''; state.filters.jTopic = 'all'; state.filters.jStatus = 'all';
+      state.page.journal = 1; renderJournal();
+    });
   }
 
   function renderServices() {
     const e = state.estimator;
     document.getElementById('view-services').innerHTML = `
       <div class="view-head">
-        <div><h1>Services &amp; BDT Cost Estimator</h1><p class="view-sub">Manage the 5 turnkey design-build disciplines and live Bangladesh per-sq-ft benchmark rates shown on the public estimator.</p></div>
+        <div><h1>Services &amp; BDT Cost Estimator</h1><p class="view-sub">Manage turnkey design-build disciplines, display order, and live Bangladesh per-sq-ft benchmark rates shown on the public estimator.</p></div>
+        <div class="head-actions"><button class="btn-primary" type="button" data-open="service">+ Add Service</button></div>
       </div>
       <div class="grid-2">
         <div class="panel">
-          <div class="panel-head"><h2>5 Turnkey Services</h2><span class="panel-meta">DISPLAYED ON HOMEPAGE &amp; FOOTER</span></div>
+          <div class="panel-head"><h2>Turnkey Services (${state.services.length})</h2><span class="panel-meta">HOMEPAGE &amp; FOOTER ORDER</span></div>
           <div class="table-scroll">
             <table class="ledger">
-              <thead><tr><th>Service</th><th>Deliverables</th><th class="num">Action</th></tr></thead>
+              <thead><tr><th>Order</th><th>Service</th><th>Deliverables</th><th class="num">Actions</th></tr></thead>
               <tbody>
-                ${state.services.map((s) => `
+                ${state.services.map((s, idx) => `
                   <tr>
+                    <td class="mono" style="white-space:nowrap;">
+                      <button class="row-btn" type="button" data-move-service="${idx}:-1" ${idx === 0 ? 'disabled' : ''} title="Move up">↑</button>
+                      <button class="row-btn" type="button" data-move-service="${idx}:1" ${idx === state.services.length - 1 ? 'disabled' : ''} title="Move down">↓</button>
+                    </td>
                     <td><strong>${esc(s.name)}</strong><div style="font-size:11.5px;color:var(--ink-muted);">${esc(s.desc)}</div></td>
                     <td style="font-size:12px;">${esc(s.items)}</td>
-                    <td class="num"><button class="row-btn" type="button" data-edit-service="${s.id}">Edit</button></td>
+                    <td class="num">
+                      <div class="action-group">
+                        <button class="row-btn" type="button" data-edit-service="${s.id}">Edit</button>
+                        <button class="row-btn danger" type="button" data-del-service="${s.id}" ${state.services.length <= 1 ? 'disabled' : ''}>Delete</button>
+                      </div>
+                    </td>
                   </tr>
                 `).join('')}
               </tbody>
@@ -468,10 +685,16 @@
   }
 
   function renderInquiries() {
-    const rows = state.inquiries.filter((q) => {
-      if (state.filters.inqStatus !== 'all' && q.status !== state.filters.inqStatus) return false;
-      return fuzzyMatch(state.filters.inqQ, `${q.name} ${q.phone} ${q.location} ${q.source} ${q.message}`);
+    const f = state.filters;
+    const filtered = state.inquiries.filter((q) => {
+      if (f.inqStatus !== 'all' && q.status !== f.inqStatus) return false;
+      if (f.inqSource !== 'all' && q.source !== f.inqSource) return false;
+      return fuzzyMatch(f.inqQ, `${q.id} ${q.name} ${q.phone} ${q.location} ${q.source} ${q.message} ${q.internalNote || ''}`);
     });
+    const rows = sortRows('inquiries', filtered, {
+      date: (r) => r.date, name: (r) => r.name, source: (r) => r.source, status: (r) => r.status
+    });
+    const pg = paginate('inquiries', rows);
 
     document.getElementById('view-inquiries').innerHTML = `
       <div class="view-head">
@@ -481,40 +704,69 @@
       <div class="toolbar">
         <div class="search-box">
           <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input type="search" id="inqQ" value="${esc(state.filters.inqQ)}" placeholder="Fuzzy search lead name, district, phone, brief…">
+          <input type="search" id="inqQ" value="${esc(f.inqQ)}" placeholder="Fuzzy search lead name, district, phone, brief, note…">
         </div>
+        <select class="cms-select" id="inqSrc">
+          <option value="all">All Sources</option>
+          ${['Contact Form', 'Cost Estimator', 'Studio Chat'].map((src) => `<option ${f.inqSource === src ? 'selected' : ''}>${src}</option>`).join('')}
+        </select>
         <select class="cms-select" id="inqStat">
           <option value="all">All Statuses</option>
-          ${['New', 'Contacted', 'Site Visit', 'Converted to ERP', 'Archived'].map((st) => `<option ${state.filters.inqStatus === st ? 'selected' : ''}>${st}</option>`).join('')}
+          ${['New', 'Contacted', 'Site Visit', 'Converted to ERP', 'Archived'].map((st) => `<option ${f.inqStatus === st ? 'selected' : ''}>${st}</option>`).join('')}
         </select>
+        <button class="util-btn" type="button" id="inqReset">Reset</button>
       </div>
       <div class="panel">
         <div class="table-scroll">
           <table class="ledger">
-            <thead><tr><th>Date</th><th>Lead &amp; Location</th><th>Source</th><th>Project Brief</th><th>Pipeline Status</th></tr></thead>
+            <thead>
+              <tr>
+                ${thSort('inquiries', 'date', 'Date')}
+                ${thSort('inquiries', 'name', 'Lead & Location')}
+                ${thSort('inquiries', 'source', 'Source')}
+                <th>Project Brief</th>
+                ${thSort('inquiries', 'status', 'Pipeline Status')}
+                <th class="num">Actions</th>
+              </tr>
+            </thead>
             <tbody>
-              ${rows.map((q) => `
+              ${pg.items.length === 0 ? `<tr><td colspan="6" style="text-align:center;color:var(--ink-muted);padding:24px;">No client inquiries match the current filters.</td></tr>` : pg.items.map((q) => `
                 <tr>
-                  <td class="mono">${q.date}</td>
+                  <td class="mono">${q.date}<div style="font-size:10.5px;color:var(--ink-muted);">${esc(q.id)}</div></td>
                   <td><strong>${esc(q.name)}</strong><div style="font-size:11.5px;color:var(--ink-muted);">${esc(q.phone)} · ${esc(q.location)}</div></td>
                   <td><span class="badge">${esc(q.source)}</span></td>
-                  <td style="max-width:360px;font-size:12.5px;">${esc(q.message)}</td>
+                  <td style="max-width:340px;font-size:12.5px;">
+                    ${esc(q.message)}
+                    ${q.internalNote ? `<div style="font-size:11px;color:var(--accent);margin-top:3px;">Note: ${esc(q.internalNote)}</div>` : ''}
+                  </td>
                   <td>
                     <select class="cms-select" data-inq-status="${q.id}" aria-label="Status for ${esc(q.name)}">
                       ${['New', 'Contacted', 'Site Visit', 'Converted to ERP', 'Archived'].map((st) => `<option ${q.status === st ? 'selected' : ''}>${st}</option>`).join('')}
                     </select>
+                  </td>
+                  <td class="num">
+                    <div class="action-group">
+                      <button class="row-btn" type="button" data-inspect-inq="${q.id}">View / Note</button>
+                      <button class="row-btn danger" type="button" data-del-inq="${q.id}">Delete</button>
+                    </div>
                   </td>
                 </tr>
               `).join('')}
             </tbody>
           </table>
         </div>
+        ${pagerHTML('inquiries', pg)}
       </div>
     `;
-    bindInput('inqQ', (v) => { state.filters.inqQ = v; renderInquiries(); });
-    document.getElementById('inqStat').addEventListener('change', (e) => { state.filters.inqStatus = e.target.value; renderInquiries(); });
+    bindInput('inqQ', (v) => { state.filters.inqQ = v; state.page.inquiries = 1; renderInquiries(); });
+    document.getElementById('inqSrc').addEventListener('change', (e) => { state.filters.inqSource = e.target.value; state.page.inquiries = 1; renderInquiries(); });
+    document.getElementById('inqStat').addEventListener('change', (e) => { state.filters.inqStatus = e.target.value; state.page.inquiries = 1; renderInquiries(); });
+    document.getElementById('inqReset').addEventListener('click', () => {
+      state.filters.inqQ = ''; state.filters.inqSource = 'all'; state.filters.inqStatus = 'all';
+      state.page.inquiries = 1; renderInquiries();
+    });
     document.getElementById('exportInqBtn').addEventListener('click', () => {
-      const csv = [['ID', 'Date', 'Name', 'Phone', 'Location', 'Source', 'Status', 'Message'], ...rows.map((r) => [r.id, r.date, r.name, r.phone, r.location, r.source, r.status, r.message])]
+      const csv = [['ID', 'Date', 'Name', 'Phone', 'Location', 'Source', 'Status', 'Message', 'InternalNote'], ...rows.map((r) => [r.id, r.date, r.name, r.phone, r.location, r.source, r.status, r.message, r.internalNote || ''])]
         .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'sddl-inquiries.csv'; a.click();
       showToast('Exported sddl-inquiries.csv');
@@ -541,28 +793,56 @@
 
     let body = '';
     if (t === 'pages') {
+      const filtered = state.seoPages.filter((pg) => fuzzyMatch(state.filters.seoQ, `${pg.route} ${pg.title} ${pg.desc} ${pg.canonical} ${pg.schema}`));
+      const rows = sortRows('seoPages', filtered, { route: (r) => r.route, title: (r) => r.title });
+      const pg = paginate('seoPages', rows);
+
       body = `
+        <div class="toolbar">
+          <div class="search-box">
+            <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="search" id="seoSearch" value="${esc(state.filters.seoQ)}" placeholder="Fuzzy search route, SEO title, canonical, schema…">
+          </div>
+          <button class="btn-primary" type="button" data-open="seoPage">+ Add Custom Route SEO</button>
+        </div>
         <div class="panel">
-          <div class="panel-head"><h2>Per-Page SEO Title, Meta Description &amp; Canonical URLs</h2><span class="panel-meta">ALL PUBLIC ROUTES</span></div>
+          <div class="panel-head"><h2>Per-Page SEO Title, Meta Description &amp; Canonical URLs</h2><span class="panel-meta">${rows.length} ROUTES</span></div>
           <div class="table-scroll">
             <table class="ledger">
-              <thead><tr><th>Route</th><th>Title &amp; Meta Description</th><th>Canonical URL</th><th>GEO Schema</th><th class="num">Action</th></tr></thead>
+              <thead>
+                <tr>
+                  ${thSort('seoPages', 'route', 'Route')}
+                  ${thSort('seoPages', 'title', 'Title & Meta Description')}
+                  <th>Canonical URL</th>
+                  <th>GEO Schema</th>
+                  <th class="num">Actions</th>
+                </tr>
+              </thead>
               <tbody>
-                ${state.seoPages.map((pg, idx) => `
-                  <tr>
-                    <td class="mono"><strong>${esc(pg.route)}</strong></td>
-                    <td>
-                      <strong style="font-size:12.5px;">${esc(pg.title)}</strong> <span class="badge ${pg.title.length <= 65 ? 'pos' : 'warn'}">${pg.title.length}ch</span>
-                      <div style="font-size:11.5px;color:var(--ink-muted);margin-top:2px;">${esc(pg.desc)} (${pg.desc.length}ch)</div>
-                    </td>
-                    <td class="mono" style="font-size:11.5px;">${esc(pg.canonical)}</td>
-                    <td><span class="badge accent">${esc(pg.schema)}</span></td>
-                    <td class="num"><button class="row-btn" type="button" data-edit-seo="${idx}">Edit &amp; SERP</button></td>
-                  </tr>
-                `).join('')}
+                ${pg.items.map((row) => {
+                  const isCore = CORE_ROUTES.has(row.route);
+                  return `
+                    <tr>
+                      <td class="mono"><strong>${esc(row.route)}</strong> ${isCore ? '<span class="badge">Core</span>' : '<span class="badge accent">Custom</span>'}</td>
+                      <td>
+                        <strong style="font-size:12.5px;">${esc(row.title)}</strong> <span class="badge ${row.title.length <= 65 ? 'pos' : 'warn'}">${row.title.length}ch</span>
+                        <div style="font-size:11.5px;color:var(--ink-muted);margin-top:2px;">${esc(row.desc)} (${row.desc.length}ch)</div>
+                      </td>
+                      <td class="mono" style="font-size:11.5px;">${esc(row.canonical)}</td>
+                      <td><span class="badge accent">${esc(row.schema)}</span></td>
+                      <td class="num">
+                        <div class="action-group">
+                          <button class="row-btn" type="button" data-edit-seo="${row.id}">Edit &amp; SERP</button>
+                          ${isCore ? '' : `<button class="row-btn danger" type="button" data-del-seo="${row.id}">Delete</button>`}
+                        </div>
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
               </tbody>
             </table>
           </div>
+          ${pagerHTML('seoPages', pg)}
         </div>
       `;
     } else if (t === 'defaults') {
@@ -617,6 +897,8 @@
       </div>
       ${body}
     `;
+
+    bindInput('seoSearch', (v) => { state.filters.seoQ = v; state.page.seoPages = 1; renderSEO(); });
 
     const defForm = document.getElementById('seoDefaultsForm');
     if (defForm) {
@@ -688,17 +970,37 @@
         </form>
       `;
     } else {
+      const f = state.filters;
+      const actions = [...new Set(state.audit.map((a) => a.action))].sort();
+      const filtered = state.audit.filter((a) => {
+        if (f.auditAction !== 'all' && a.action !== f.auditAction) return false;
+        return fuzzyMatch(f.auditQ, `${a.ts} ${a.actor} ${a.action} ${a.entity} ${a.summary}`);
+      });
+      const pg = paginate('cmsAudit', filtered);
+
       body = `
+        <div class="toolbar">
+          <div class="search-box">
+            <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="search" id="audSearch" value="${esc(f.auditQ)}" placeholder="Fuzzy search editor, route, summary…">
+          </div>
+          <select class="cms-select" id="audAct">
+            <option value="all">All Actions</option>
+            ${actions.map((ac) => `<option value="${esc(ac)}" ${f.auditAction === ac ? 'selected' : ''}>${esc(ac)}</option>`).join('')}
+          </select>
+          <button class="util-btn" type="button" id="audReset">Reset</button>
+        </div>
         <div class="panel">
-          <div class="panel-head"><h2>CMS &amp; SEO Audit Trail</h2><span class="panel-meta">${state.audit.length} EVENTS</span></div>
+          <div class="panel-head"><h2>CMS &amp; SEO Audit Trail (Append-Only)</h2><span class="panel-meta">${filtered.length} EVENTS</span></div>
           <div class="table-scroll">
             <table class="ledger">
               <thead><tr><th>Timestamp (BST)</th><th>Editor</th><th>Action</th><th>Target</th><th>Summary</th></tr></thead>
               <tbody>
-                ${state.audit.map((a) => `<tr><td class="mono">${a.ts}</td><td>${esc(a.actor)}</td><td><span class="badge pos">${esc(a.action)}</span></td><td class="mono">${esc(a.entity)}</td><td>${esc(a.summary)}</td></tr>`).join('')}
+                ${pg.items.map((a) => `<tr><td class="mono">${a.ts}</td><td>${esc(a.actor)}</td><td><span class="badge ${a.action === 'DELETE' ? 'neg' : a.action === 'SECURITY' ? 'warn' : 'pos'}">${esc(a.action)}</span></td><td class="mono">${esc(a.entity)}</td><td>${esc(a.summary)}</td></tr>`).join('')}
               </tbody>
             </table>
           </div>
+          ${pagerHTML('cmsAudit', pg)}
         </div>
       `;
     }
@@ -714,6 +1016,12 @@
       </div>
       ${body}
     `;
+
+    bindInput('audSearch', (v) => { state.filters.auditQ = v; state.page.cmsAudit = 1; renderSettings(); });
+    const audAct = document.getElementById('audAct');
+    if (audAct) audAct.addEventListener('change', (e) => { state.filters.auditAction = e.target.value; state.page.cmsAudit = 1; renderSettings(); });
+    const audReset = document.getElementById('audReset');
+    if (audReset) audReset.addEventListener('click', () => { state.filters.auditQ = ''; state.filters.auditAction = 'all'; state.page.cmsAudit = 1; renderSettings(); });
 
     const bf = document.getElementById('brandForm');
     if (bf) bf.addEventListener('submit', (e) => {
@@ -777,8 +1085,10 @@
           <div class="f-field"><label for="mCat">Category</label><select id="mCat" name="category">${['Residential', 'Commercial', 'Mixed-Use', 'Industrial'].map((c) => `<option ${p?.category === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
           <div class="f-field"><label for="mArea">Built Area</label><input id="mArea" name="area" value="${esc(p?.area || '18,000 sft')}"></div>
           <div class="f-field"><label for="mFlr">Floors</label><input id="mFlr" name="floors" value="${esc(p?.floors || 'G + 5')}"></div>
+          <div class="f-field"><label for="mYear">Completion Year</label><input id="mYear" name="year" type="number" min="2015" max="2035" value="${p?.year || 2026}"></div>
           <div class="f-field"><label for="mStat">Status</label><select id="mStat" name="status"><option ${p?.status === 'Published' ? 'selected' : ''}>Published</option><option ${p?.status === 'Draft' ? 'selected' : ''}>Draft</option></select></div>
-          <div class="f-field"><label for="mFile">Cover Photo (JPG/PNG/WebP ≤ 5 MB)</label><input id="mFile" type="file" accept="image/jpeg,image/png,image/webp"><div class="f-help">Magic-byte validated on server; auto-converted to AVIF/WebP.</div></div>
+          <div class="f-field col-span-2"><label for="mFile">Cover Photo (JPG/PNG/WebP ≤ 5 MB)</label><input id="mFile" type="file" accept="image/jpeg,image/png,image/webp"><div class="f-help">Magic-byte validated on server; auto-converted to AVIF/WebP.</div></div>
+          <div class="f-field col-span-2"><label style="justify-content:flex-start;gap:8px;cursor:pointer;"><input class="chk" type="checkbox" name="featured" ${p?.featured ? 'checked' : ''}> Feature on Homepage</label></div>
           <div class="f-field col-span-2"><label for="mSum">Summary</label><textarea id="mSum" name="summary" rows="2">${esc(p?.summary || '')}</textarea></div>
           <div class="f-field col-span-2"><label for="mSeoT"><span>SEO Title *</span><span class="mono" id="tLen">0 / 60</span></label><input id="mSeoT" name="seoTitle" value="${esc(p?.seoTitle || '')}"></div>
           <div class="f-field col-span-2"><label for="mMetaD"><span>Meta Description *</span><span class="mono" id="dLen">0 / 160</span></label><textarea id="mMetaD" name="metaDesc" rows="2">${esc(p?.metaDesc || '')}</textarea></div>
@@ -834,26 +1144,49 @@
       }
       wireLiveSerp('mSeoT', 'mMetaD', 'mCanon');
     } else if (type === 'seoPage') {
-      const pg = state.seoPages[id];
-      cmsDlgTitle.textContent = `Edit Page SEO — ${pg.route}`;
+      const pg = id ? state.seoPages.find((x) => x.id === id) : null;
+      const isCore = pg && CORE_ROUTES.has(pg.route);
+      cmsDlgTitle.textContent = pg ? `Edit Page SEO — ${pg.route}` : 'Add Custom Route SEO';
       cmsDlgBody.innerHTML = err + `
         <div class="form-grid">
-          <div class="f-field col-span-2"><label for="mSeoT"><span>SEO Title *</span><span class="mono" id="tLen">0 / 60</span></label><input id="mSeoT" name="title" required value="${esc(pg.title)}"></div>
-          <div class="f-field col-span-2"><label for="mMetaD"><span>Meta Description *</span><span class="mono" id="dLen">0 / 160</span></label><textarea id="mMetaD" name="desc" rows="3" required>${esc(pg.desc)}</textarea></div>
-          <div class="f-field"><label for="mCanon">Canonical URL (HTTPS) *</label><input id="mCanon" name="canonical" required value="${esc(pg.canonical)}"></div>
-          <div class="f-field"><label for="mRob">Robots Directive</label><select id="mRob" name="robots"><option ${pg.robots === 'index, follow' ? 'selected' : ''}>index, follow</option><option ${pg.robots === 'noindex, follow' ? 'selected' : ''}>noindex, follow</option></select></div>
+          <div class="f-field"><label for="mRoute">Public Route Path *</label><input id="mRoute" name="route" required value="${esc(pg?.route || '/')}" ${isCore ? 'readonly' : ''} placeholder="/services/piling"></div>
+          <div class="f-field"><label for="mSchema">GEO JSON-LD Schema</label><input id="mSchema" name="schema" value="${esc(pg?.schema || 'Service + BreadcrumbList')}"></div>
+          <div class="f-field col-span-2"><label for="mSeoT"><span>SEO Title *</span><span class="mono" id="tLen">0 / 60</span></label><input id="mSeoT" name="title" required value="${esc(pg?.title || '')}"></div>
+          <div class="f-field col-span-2"><label for="mMetaD"><span>Meta Description *</span><span class="mono" id="dLen">0 / 160</span></label><textarea id="mMetaD" name="desc" rows="3" required>${esc(pg?.desc || '')}</textarea></div>
+          <div class="f-field"><label for="mCanon">Canonical URL (HTTPS) *</label><input id="mCanon" name="canonical" required value="${esc(pg?.canonical || `${state.site.baseDomain}/`)}"></div>
+          <div class="f-field"><label for="mRob">Robots Directive</label><select id="mRob" name="robots"><option ${pg?.robots === 'index, follow' ? 'selected' : ''}>index, follow</option><option ${pg?.robots === 'noindex, follow' ? 'selected' : ''}>noindex, follow</option></select></div>
           <div class="f-field col-span-2"><label>Live SERP Preview</label><div class="serp-box"><div class="serp-url" id="serpUrl"></div><div class="serp-title" id="serpTitle"></div><div class="serp-desc" id="serpDesc"></div></div></div>
         </div>
       `;
+      if (!pg) {
+        document.getElementById('mRoute').addEventListener('input', (e) => {
+          const r = e.target.value.startsWith('/') ? e.target.value : `/${e.target.value}`;
+          document.getElementById('mCanon').value = `${state.site.baseDomain}${r}`;
+          document.getElementById('mCanon').dispatchEvent(new Event('input'));
+        });
+      }
       wireLiveSerp('mSeoT', 'mMetaD', 'mCanon');
     } else if (type === 'service') {
-      const sv = state.services.find((x) => x.id === id);
-      cmsDlgTitle.textContent = `Edit Service — ${sv.name}`;
+      const sv = id ? state.services.find((x) => x.id === id) : null;
+      cmsDlgTitle.textContent = sv ? `Edit Service — ${sv.name}` : 'Add Turnkey Service';
       cmsDlgBody.innerHTML = err + `
         <div class="form-grid">
-          <div class="f-field col-span-2"><label for="mName">Service Title *</label><input id="mName" name="name" required value="${esc(sv.name)}"></div>
-          <div class="f-field col-span-2"><label for="mDesc">Description *</label><textarea id="mDesc" name="desc" rows="2" required>${esc(sv.desc)}</textarea></div>
-          <div class="f-field col-span-2"><label for="mItems">Deliverables (comma-separated)</label><input id="mItems" name="items" value="${esc(sv.items)}"></div>
+          <div class="f-field col-span-2"><label for="mName">Service Title *</label><input id="mName" name="name" required value="${esc(sv?.name || '')}" placeholder="Deep Piling & Soil Testing"></div>
+          <div class="f-field col-span-2"><label for="mDesc">Description *</label><textarea id="mDesc" name="desc" rows="2" required>${esc(sv?.desc || '')}</textarea></div>
+          <div class="f-field col-span-2"><label for="mItems">Deliverables (comma-separated)</label><input id="mItems" name="items" value="${esc(sv?.items || '')}" placeholder="SPT bore log, Cast-in-situ piling, Load testing"></div>
+        </div>
+      `;
+    } else if (type === 'inquiry') {
+      const q = state.inquiries.find((x) => x.id === id);
+      cmsDlgTitle.textContent = `Lead Details — ${q.name} (${q.id})`;
+      cmsDlgBody.innerHTML = err + `
+        <div class="form-grid">
+          <div class="f-field"><label>Client Name</label><input value="${esc(q.name)}" disabled></div>
+          <div class="f-field"><label>Phone &amp; Location</label><input value="${esc(`${q.phone} · ${q.location}`)}" disabled></div>
+          <div class="f-field"><label>Source &amp; Date</label><input value="${esc(`${q.source} · ${q.date}`)}" disabled></div>
+          <div class="f-field"><label for="mStatus">Pipeline Status</label><select id="mStatus" name="status">${['New', 'Contacted', 'Site Visit', 'Converted to ERP', 'Archived'].map((st) => `<option ${q.status === st ? 'selected' : ''}>${st}</option>`).join('')}</select></div>
+          <div class="f-field col-span-2"><label>Client Brief</label><textarea rows="3" disabled>${esc(q.message)}</textarea></div>
+          <div class="f-field col-span-2"><label for="mNote">Internal Follow-Up Note (Private — Never Shown Publicly)</label><textarea id="mNote" name="internalNote" rows="3" placeholder="Meeting date, BOQ quote sent, assigned engineer…">${esc(q.internalNote || '')}</textarea></div>
         </div>
       `;
     }
@@ -871,13 +1204,15 @@
     if (type === 'project') {
       if (!val('title') || !val('slug')) return showErr('Title and URL slug are required.');
       if (!isSafeHttpsUrl(val('canonical'))) return showErr('Canonical URL must be a valid https:// URL.');
+      const featured = fd.get('featured') === 'on';
+      const year = Number(val('year')) || 2026;
       if (id) {
         const p = state.projects.find((x) => x.id === id);
-        Object.assign(p, { title: val('title'), slug: slugify(val('slug')), district: val('district'), category: val('category'), area: val('area'), floors: val('floors'), status: val('status'), summary: val('summary'), seoTitle: val('seoTitle'), metaDesc: val('metaDesc'), canonical: val('canonical') });
-        logCmsAudit('UPDATE', `/projects/${p.slug}`, `Updated portfolio project & SEO metadata`);
+        Object.assign(p, { title: val('title'), slug: slugify(val('slug')), district: val('district'), category: val('category'), area: val('area'), floors: val('floors'), year, featured, status: val('status'), summary: val('summary'), seoTitle: val('seoTitle'), metaDesc: val('metaDesc'), canonical: val('canonical') });
+        logCmsAudit('UPDATE', `/projects/${p.slug}`, 'Updated portfolio project & SEO metadata');
       } else {
         const slug = slugify(val('slug'));
-        state.projects.unshift({ id: `WP-${state.projects.length + 1}`, title: val('title'), slug, district: val('district') || 'Dhaka', category: val('category'), area: val('area'), floors: val('floors'), year: 2026, duration: '18 Months', status: val('status'), featured: false, cover: './assets/sddl-hero-building.jpg', summary: val('summary'), seoTitle: val('seoTitle') || val('title'), metaDesc: val('metaDesc'), canonical: val('canonical'), robots: 'index, follow' });
+        state.projects.unshift({ id: `WP-${Date.now().toString().slice(-4)}`, title: val('title'), slug, district: val('district') || 'Dhaka', category: val('category'), area: val('area'), floors: val('floors'), year, duration: '18 Months', status: val('status'), featured, cover: './assets/sddl-hero-building.jpg', summary: val('summary'), seoTitle: val('seoTitle') || val('title'), metaDesc: val('metaDesc'), canonical: val('canonical'), robots: 'index, follow' });
         logCmsAudit('PUBLISH', `/projects/${slug}`, `Created portfolio project "${val('title')}"`);
       }
       showToast('Project saved & SEO validated.');
@@ -887,24 +1222,48 @@
       if (id) {
         const j = state.journal.find((x) => x.id === id);
         Object.assign(j, { title: val('title'), slug: slugify(val('slug')), category: val('category'), author: val('author'), status: val('status'), excerpt: val('excerpt'), seoTitle: val('seoTitle'), metaDesc: val('metaDesc'), canonical: val('canonical') });
-        logCmsAudit('UPDATE', `/journal/${j.slug}`, `Updated journal article & SEO`);
+        logCmsAudit('UPDATE', `/journal/${j.slug}`, 'Updated journal article & SEO');
       } else {
         const slug = slugify(val('slug'));
-        state.journal.unshift({ id: `JP-${state.journal.length + 1}`, title: val('title'), slug, category: val('category'), author: val('author'), date: '2026-12-31', readMin: 4, status: val('status'), excerpt: val('excerpt'), seoTitle: val('seoTitle') || val('title'), metaDesc: val('metaDesc'), canonical: val('canonical') });
+        state.journal.unshift({ id: `JP-${Date.now().toString().slice(-4)}`, title: val('title'), slug, category: val('category'), author: val('author'), date: '2026-12-31', readMin: 4, status: val('status'), excerpt: val('excerpt'), seoTitle: val('seoTitle') || val('title'), metaDesc: val('metaDesc'), canonical: val('canonical') });
         logCmsAudit('PUBLISH', `/journal/${slug}`, `Created journal article "${val('title')}"`);
       }
       showToast('Journal article saved.');
     } else if (type === 'seoPage') {
+      const route = val('route');
+      if (!route.startsWith('/')) return showErr('Route must start with "/" (e.g. /services/piling).');
+      if (/^\/(erp|cms|api|login)/i.test(route)) return showErr('Private routes (/erp, /cms, /api, /login) are permanently noindex and cannot be added to public SEO.');
       if (!isSafeHttpsUrl(val('canonical'))) return showErr('Canonical URL must be a valid https:// URL.');
-      const pg = state.seoPages[id];
-      Object.assign(pg, { title: val('title'), desc: val('desc'), canonical: val('canonical'), robots: val('robots') });
-      logCmsAudit('UPDATE', pg.route, `Updated SEO title (${pg.title.length}ch), meta & canonical`);
-      showToast(`SEO updated for ${pg.route}.`);
+      if (id) {
+        const pg = state.seoPages.find((x) => x.id === id);
+        Object.assign(pg, { route, title: val('title'), desc: val('desc'), canonical: val('canonical'), robots: val('robots'), schema: val('schema') || pg.schema });
+        logCmsAudit('UPDATE', pg.route, `Updated SEO title (${pg.title.length}ch), meta & canonical`);
+        showToast(`SEO updated for ${pg.route}.`);
+      } else {
+        if (state.seoPages.some((x) => x.route.toLowerCase() === route.toLowerCase())) return showErr('A route entry with this path already exists.');
+        state.seoPages.push({ id: `SEO-${Date.now().toString().slice(-4)}`, route, title: val('title'), desc: val('desc'), canonical: val('canonical'), robots: val('robots'), og: 'sddl-default.jpg', schema: val('schema') || 'WebPage' });
+        logCmsAudit('CREATE', route, `Added custom SEO route "${route}"`);
+        showToast(`Custom route ${route} added.`);
+      }
     } else if (type === 'service') {
-      const sv = state.services.find((x) => x.id === id);
-      Object.assign(sv, { name: val('name'), desc: val('desc'), items: val('items') });
-      logCmsAudit('UPDATE', sv.id, `Updated service "${sv.name}"`);
-      showToast(`Service "${sv.name}" updated.`);
+      if (!val('name') || !val('desc')) return showErr('Service title and description are required.');
+      if (id) {
+        const sv = state.services.find((x) => x.id === id);
+        Object.assign(sv, { name: val('name'), desc: val('desc'), items: val('items') });
+        logCmsAudit('UPDATE', sv.id, `Updated service "${sv.name}"`);
+        showToast(`Service "${sv.name}" updated.`);
+      } else {
+        const newId = `SV-${Date.now().toString().slice(-4)}`;
+        state.services.push({ id: newId, name: val('name'), desc: val('desc'), items: val('items') });
+        logCmsAudit('CREATE', newId, `Added turnkey service "${val('name')}"`);
+        showToast(`Service "${val('name')}" added.`);
+      }
+    } else if (type === 'inquiry') {
+      const q = state.inquiries.find((x) => x.id === id);
+      q.status = val('status');
+      q.internalNote = val('internalNote');
+      logCmsAudit('UPDATE', q.id, `Updated inquiry "${q.name}" (${q.status}) & internal follow-up note`);
+      showToast(`Inquiry ${q.id} updated.`);
     }
 
     cmsDialog.close();
@@ -957,8 +1316,26 @@
   document.addEventListener('click', (e) => {
     const nav = e.target.closest('[data-view]');
     if (nav) { e.preventDefault(); switchView(nav.dataset.view); return; }
+
+    const sortTh = e.target.closest('[data-sort-table]');
+    if (sortTh) {
+      const t = sortTh.dataset.sortTable, c = sortTh.dataset.sortCol;
+      const cur = state.sort[t];
+      state.sort[t] = { col: c, dir: cur && cur.col === c && cur.dir === 'asc' ? 'desc' : 'asc' };
+      renderCurrent();
+      return;
+    }
+
+    const pgBtn = e.target.closest('[data-page-table]');
+    if (pgBtn && !pgBtn.disabled) {
+      state.page[pgBtn.dataset.pageTable] = Number(pgBtn.dataset.pageNum) || 1;
+      renderCurrent();
+      return;
+    }
+
     const open = e.target.closest('[data-open]');
     if (open) { openModal(open.dataset.open); return; }
+
     const ep = e.target.closest('[data-edit-proj]');
     if (ep) { openModal('project', ep.dataset.editProj); return; }
     const tp = e.target.closest('[data-toggle-proj]');
@@ -970,12 +1347,95 @@
       renderProjects();
       return;
     }
+    const dp = e.target.closest('[data-del-proj]');
+    if (dp) {
+      const p = state.projects.find((x) => x.id === dp.dataset.delProj);
+      confirmDelete('Delete Portfolio Project', `Remove "${p.title}" (/projects/${p.slug}) from the website? In production this also removes it from sitemap.xml and triggers ISR revalidation.`, 'Delete Project', () => {
+        state.projects = state.projects.filter((x) => x.id !== p.id);
+        logCmsAudit('DELETE', `/projects/${p.slug}`, `Deleted portfolio project "${p.title}"`);
+        showToast(`Deleted "${p.title}".`);
+        renderCurrent();
+      });
+      return;
+    }
+
     const ej = e.target.closest('[data-edit-journal]');
     if (ej) { openModal('journal', ej.dataset.editJournal); return; }
+    const tj = e.target.closest('[data-toggle-journal]');
+    if (tj) {
+      const j = state.journal.find((x) => x.id === tj.dataset.toggleJournal);
+      j.status = j.status === 'Published' ? 'Draft' : 'Published';
+      logCmsAudit(j.status === 'Published' ? 'PUBLISH' : 'UNPUBLISH', `/journal/${j.slug}`, `Marked article "${j.title}" as ${j.status}`);
+      showToast(`Article marked as ${j.status}.`);
+      renderJournal();
+      return;
+    }
+    const dj = e.target.closest('[data-del-journal]');
+    if (dj) {
+      const j = state.journal.find((x) => x.id === dj.dataset.delJournal);
+      confirmDelete('Delete Field Journal Article', `Permanently delete "${j.title}" (/journal/${j.slug})? Consider switching to Draft if you want to preserve its URL.`, 'Delete Article', () => {
+        state.journal = state.journal.filter((x) => x.id !== j.id);
+        logCmsAudit('DELETE', `/journal/${j.slug}`, `Deleted journal article "${j.title}"`);
+        showToast(`Deleted article "${j.title}".`);
+        renderCurrent();
+      });
+      return;
+    }
+
     const es = e.target.closest('[data-edit-service]');
     if (es) { openModal('service', es.dataset.editService); return; }
+    const ms = e.target.closest('[data-move-service]');
+    if (ms && !ms.disabled) {
+      const [idxStr, deltaStr] = ms.dataset.moveService.split(':');
+      const idx = Number(idxStr), to = idx + Number(deltaStr);
+      if (to >= 0 && to < state.services.length) {
+        const [item] = state.services.splice(idx, 1);
+        state.services.splice(to, 0, item);
+        logCmsAudit('UPDATE', item.id, `Reordered service "${item.name}" to position #${to + 1}`);
+        renderServices();
+      }
+      return;
+    }
+    const ds = e.target.closest('[data-del-service]');
+    if (ds && !ds.disabled) {
+      const sv = state.services.find((x) => x.id === ds.dataset.delService);
+      confirmDelete('Delete Service', `Remove "${sv.name}" from the homepage and footer services list?`, 'Delete Service', () => {
+        state.services = state.services.filter((x) => x.id !== sv.id);
+        logCmsAudit('DELETE', sv.id, `Deleted service "${sv.name}"`);
+        showToast(`Deleted service "${sv.name}".`);
+        renderServices();
+      });
+      return;
+    }
+
+    const ii = e.target.closest('[data-inspect-inq]');
+    if (ii) { openModal('inquiry', ii.dataset.inspectInq); return; }
+    const di = e.target.closest('[data-del-inq]');
+    if (di) {
+      const q = state.inquiries.find((x) => x.id === di.dataset.delInq);
+      confirmDelete('Delete / Purge Inquiry', `Permanently delete inquiry ${q.id} from ${q.name} (${q.location})? Use "Archived" instead if you want to keep lead history.`, 'Delete Inquiry', () => {
+        state.inquiries = state.inquiries.filter((x) => x.id !== q.id);
+        logCmsAudit('DELETE', q.id, `Purged inquiry from ${q.name}`);
+        showToast(`Deleted inquiry ${q.id}.`);
+        renderCurrent();
+      });
+      return;
+    }
+
     const eseo = e.target.closest('[data-edit-seo]');
-    if (eseo) { openModal('seoPage', Number(eseo.dataset.editSeo)); return; }
+    if (eseo) { openModal('seoPage', eseo.dataset.editSeo); return; }
+    const dseo = e.target.closest('[data-del-seo]');
+    if (dseo) {
+      const row = state.seoPages.find((x) => x.id === dseo.dataset.delSeo);
+      confirmDelete('Delete Custom SEO Route', `Remove custom SEO metadata entry for ${row.route}?`, 'Delete Route', () => {
+        state.seoPages = state.seoPages.filter((x) => x.id !== row.id);
+        logCmsAudit('DELETE', row.route, `Deleted custom SEO route ${row.route}`);
+        showToast(`Removed SEO entry for ${row.route}.`);
+        renderSEO();
+      });
+      return;
+    }
+
     const st = e.target.closest('[data-seo-tab]');
     if (st) { state.seoTab = st.dataset.seoTab; renderSEO(); return; }
     const sett = e.target.closest('[data-set-tab]');
@@ -983,6 +1443,13 @@
   });
 
   document.addEventListener('change', (e) => {
+    const ps = e.target.closest('[data-page-size-select]');
+    if (ps) {
+      state.pageSize = Number(ps.value) || 5;
+      state.page = {};
+      renderCurrent();
+      return;
+    }
     const iq = e.target.closest('[data-inq-status]');
     if (!iq) return;
     const lead = state.inquiries.find((x) => x.id === iq.dataset.inqStatus);
@@ -1012,11 +1479,13 @@
   // Light-dismiss dialog fallback
   if (!('closedBy' in HTMLDialogElement.prototype)) {
     const outside = (e, d) => { const r = d.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
-    let pressed = false;
-    cmsDialog.addEventListener('pointerdown', (e) => { pressed = outside(e, cmsDialog); });
-    cmsDialog.addEventListener('pointerup', (e) => { if (pressed && outside(e, cmsDialog)) cmsDialog.close(); });
+    for (const d of [cmsDialog, confirmDialog]) {
+      let pressed = false;
+      d.addEventListener('pointerdown', (e) => { pressed = outside(e, d); });
+      d.addEventListener('pointerup', (e) => { if (pressed && outside(e, d)) d.close(); });
+    }
   }
-  cmsDialog.addEventListener('close', () => { cmsDialog.returnValue = ''; });
+  [cmsDialog, confirmDialog].forEach((d) => d.addEventListener('close', () => { d.returnValue = ''; }));
 
   renderCurrent();
 })();

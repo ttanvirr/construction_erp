@@ -197,19 +197,22 @@
     selectedRoleId: 'role_accountant',
     setupTab: 'general',
     sort: {},
+    page: {},
+    pageSize: 5,
     filters: {
       overview: { period: 'all', vertical: 'all' },
       projects: { q: '', vertical: 'all', status: 'active' },
       clientPayments: { q: '', projectId: 'all', type: 'all', method: 'all', from: '', to: '' },
       purchases: { q: '', projectId: 'all', supplierId: 'all', from: '', to: '' },
-      stock: { q: '', showZero: false },
-      supplierPayments: { q: '', supplierId: 'all', method: 'all' },
-      sales: { q: '', customerId: 'all', status: 'all' },
-      projectExpenses: { q: '', projectId: 'all', workHead: 'all', from: '', to: '' },
+      stock: { q: '', showZero: false, lowOnly: false },
+      supplierPayments: { q: '', supplierId: 'all', method: 'all', from: '', to: '' },
+      sales: { q: '', customerId: 'all', status: 'all', from: '', to: '' },
+      projectExpenses: { q: '', projectId: 'all', workHead: 'all', method: 'all', from: '', to: '' },
       officeExpenses: { q: '', office: 'all', category: 'all', from: '', to: '' },
-      hr: { q: '', location: 'all' },
+      hr: { q: '', assign: 'all', payQ: '', payType: 'all', absQ: '', absUnpaid: 'all', adjQ: '', adjDir: 'all' },
       parties: { q: '', category: 'all' },
-      users: { q: '', roleId: 'all', status: 'all' }
+      users: { q: '', roleId: 'all', status: 'all' },
+      audit: { q: '', action: 'all' }
     },
 
     settings: {
@@ -479,6 +482,18 @@
   const getRole = (id) => state.roles.find((r) => r.id === id);
   const getCurrentUser = () => state.users.find((u) => u.id === state.currentUserId) || state.users[0];
   const isCurrentAdmin = () => getCurrentUser().roleId === 'role_super_admin';
+  const can = (mod, act) => {
+    const role = getRole(getCurrentUser().roleId);
+    if (!role) return false;
+    if (role.slug === 'super_admin') return true;
+    return (role.perms[mod] || []).includes(act);
+  };
+  const guardPerm = (mod, act, label) => {
+    if (can(mod, act)) return true;
+    logAudit('BLOCKED', `${mod}:${act}`, `RBAC guard blocked "${label}" for ${getRole(getCurrentUser().roleId)?.name}`);
+    showToast(`RBAC Guard Blocked: Your role (${getRole(getCurrentUser().roleId)?.name}) cannot ${act} in ${mod}.`, 'err');
+    return false;
+  };
   const initialsOf = (name) => String(name || 'U').split(/\s+/).filter((w) => /[A-Za-z]/.test(w)).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || 'U';
   const renderAvatarHTML = (user, lg = false) => user.avatarData
     ? `<span class="avatar${lg ? ' avatar-lg' : ''}"><img src="${user.avatarData}" alt="${esc(user.name)}"></span>`
@@ -557,6 +572,65 @@
     return `<th class="${cls}${isNum ? ' num' : ''}" data-sort-view="${viewKey}" data-sort-col="${col}">${label}</th>`;
   }
 
+  // Reusable Pagination Helper
+  function paginate(key, rows) {
+    const size = state.pageSize;
+    const total = rows.length;
+    const totalPages = Math.max(1, Math.ceil(total / size));
+    const cur = Math.min(totalPages, Math.max(1, state.page[key] || 1));
+    state.page[key] = cur;
+    const start = (cur - 1) * size;
+    return {
+      items: rows.slice(start, start + size),
+      cur, totalPages, total,
+      from: total === 0 ? 0 : start + 1,
+      to: Math.min(total, start + size)
+    };
+  }
+
+  function pagerHTML(key, pg) {
+    if (pg.total === 0) return '';
+    const pages = [];
+    for (let i = 1; i <= pg.totalPages; i++) {
+      pages.push(`<button class="pager-btn" type="button" data-page-key="${key}" data-page-num="${i}" ${i === pg.cur ? 'aria-current="page"' : ''}>${i}</button>`);
+    }
+    return `
+      <div class="pager">
+        <span>Showing <strong>${pg.from}–${pg.to}</strong> of <strong>${pg.total}</strong> records</span>
+        <div class="pager-controls">
+          <label style="display:inline-flex;align-items:center;gap:5px;margin-right:8px;">
+            Rows:
+            <select class="erp-select" data-page-size-select style="height:28px;padding:0 6px;font-size:11.5px;">
+              ${[5, 10, 25].map((n) => `<option value="${n}" ${state.pageSize === n ? 'selected' : ''}>${n}</option>`).join('')}
+            </select>
+          </label>
+          <button class="pager-btn" type="button" data-page-key="${key}" data-page-num="${pg.cur - 1}" ${pg.cur <= 1 ? 'disabled' : ''}>Prev</button>
+          ${pages.join('')}
+          <button class="pager-btn" type="button" data-page-key="${key}" data-page-num="${pg.cur + 1}" ${pg.cur >= pg.totalPages ? 'disabled' : ''}>Next</button>
+        </div>
+      </div>
+    `;
+  }
+
+  // Native Safe Delete Confirmation Dialog (Cancel autofocused)
+  const confirmDialog = document.getElementById('confirmDialog');
+  let pendingConfirmFn = null;
+  function confirmDelete({ title, message, confirmLabel = 'Delete', onConfirm }) {
+    document.getElementById('confirmTitle').textContent = title;
+    document.getElementById('confirmMsg').textContent = message;
+    document.getElementById('confirmOkBtn').textContent = confirmLabel;
+    pendingConfirmFn = onConfirm;
+    confirmDialog.showModal();
+    document.getElementById('confirmCancelBtn').focus();
+  }
+  document.getElementById('confirmCancelBtn').addEventListener('click', () => { pendingConfirmFn = null; confirmDialog.close(); });
+  document.getElementById('confirmOkBtn').addEventListener('click', () => {
+    const fn = pendingConfirmFn;
+    pendingConfirmFn = null;
+    confirmDialog.close();
+    if (fn) fn();
+  });
+
   // ==================== 5. VIEW RENDERERS ====================
   function updateSidebarCounts() {
     document.getElementById('navCountProjects').textContent = state.projects.filter((p) => p.active).length;
@@ -585,14 +659,19 @@
 
   function renderOverview() {
     const f = state.filters.overview;
+    const inPeriod = (dateStr) => {
+      if (f.period === 'dec') return String(dateStr || '').startsWith('2026-12');
+      if (f.period === 'q4') return String(dateStr || '') >= '2026-10-01';
+      return true;
+    };
     const projs = state.projects.filter((p) => f.vertical === 'all' || p.vertical === f.vertical);
     const projIds = new Set(projs.map((p) => p.id));
 
-    const clientIn = state.clientPayments.filter((c) => projIds.has(c.projectId)).reduce((s, c) => s + c.amount, 0);
-    const salesIn = f.vertical === 'all' ? state.sales.reduce((s, x) => s + saleReceived(x), 0) : 0;
-    const projExp = state.projectExpenses.filter((e) => projIds.has(e.projectId)).reduce((s, e) => s + e.amount, 0);
-    const supPay = f.vertical === 'all' ? state.supplierPayments.reduce((s, x) => s + x.amount, 0) : 0;
-    const offExp = f.vertical === 'all' ? state.officeExpenses.reduce((s, x) => s + x.amount, 0) : 0;
+    const clientIn = state.clientPayments.filter((c) => projIds.has(c.projectId) && inPeriod(c.date)).reduce((s, c) => s + c.amount, 0);
+    const salesIn = f.vertical === 'all' ? state.sales.reduce((s, x) => s + x.payments.filter((p) => inPeriod(p.date)).reduce((a, b) => a + b.amount, 0), 0) : 0;
+    const projExp = state.projectExpenses.filter((e) => projIds.has(e.projectId) && inPeriod(e.date)).reduce((s, e) => s + e.amount, 0);
+    const supPay = f.vertical === 'all' ? state.supplierPayments.filter((x) => inPeriod(x.date)).reduce((s, x) => s + x.amount, 0) : 0;
+    const offExp = f.vertical === 'all' ? state.officeExpenses.filter((x) => inPeriod(x.date)).reduce((s, x) => s + x.amount, 0) : 0;
     const paidOut = projExp + supPay + offExp;
     const netCash = clientIn + salesIn - paidOut;
 
@@ -631,6 +710,11 @@
           <p class="view-sub">Live SDDL financial position across Building Construction, Design, Piling, Interior, and Warehouse operations.</p>
         </div>
         <div class="head-actions">
+          <select class="erp-select" id="ovPeriod">
+            <option value="all" ${f.period === 'all' ? 'selected' : ''}>All Time</option>
+            <option value="dec" ${f.period === 'dec' ? 'selected' : ''}>Dec 2026 (Current Month)</option>
+            <option value="q4" ${f.period === 'q4' ? 'selected' : ''}>Q4 2026 (Oct–Dec)</option>
+          </select>
           <select class="erp-select" id="ovVertical">
             <option value="all" ${f.vertical === 'all' ? 'selected' : ''}>All 4 Verticals</option>
             <option value="Building Construction" ${f.vertical === 'Building Construction' ? 'selected' : ''}>Building Construction</option>
@@ -748,6 +832,10 @@
       </div>
     `;
 
+    document.getElementById('ovPeriod').addEventListener('change', (e) => {
+      state.filters.overview.period = e.target.value;
+      renderOverview();
+    });
     document.getElementById('ovVertical').addEventListener('change', (e) => {
       state.filters.overview.vertical = e.target.value;
       renderOverview();
@@ -772,6 +860,7 @@
       id: (r) => r.id, name: (r) => r.name, vertical: (r) => r.vertical,
       location: (r) => r.location, budget: (r) => r.budget, cost: (r) => r.st.totalCost
     });
+    const pg = paginate('projects', rows);
 
     document.getElementById('view-projects').innerHTML = `
       <div class="view-head">
@@ -816,24 +905,31 @@
                 ${thSort('projects', 'location', 'Location')}
                 ${thSort('projects', 'budget', 'Contract Value', true)}
                 ${thSort('projects', 'cost', 'Spent', true)}
-                <th class="num">Action</th>
+                <th class="num">Actions</th>
               </tr>
             </thead>
             <tbody>
-              ${rows.length ? rows.map((p) => `
-                <tr class="clickable" data-open-proj="${p.id}">
+              ${pg.items.length ? pg.items.map((p) => `
+                <tr>
                   <td class="mono">${p.id}</td>
-                  <td><strong>${esc(p.name)}</strong><div style="font-size:11.5px;color:var(--ink-muted);">Client: ${esc(p.client)} · In-charge: ${esc(p.authPerson)}</div></td>
+                  <td class="clickable" data-open-proj="${p.id}"><strong>${esc(p.name)}</strong> ${!p.active ? '<span class="badge warn">Closed</span>' : ''}<div style="font-size:11.5px;color:var(--ink-muted);">Client: ${esc(p.client)} · In-charge: ${esc(p.authPerson)}</div></td>
                   <td><span class="badge ${p.kind === 'project' ? 'accent' : ''}">${esc(p.vertical)}</span></td>
                   <td>${esc(p.location)}</td>
                   <td class="num">${fmtBDT(p.budget)}</td>
                   <td class="num">${fmtBDT(p.st.totalCost)}</td>
-                  <td class="num"><button class="row-btn" type="button" data-open-proj="${p.id}">Open Ledger →</button></td>
+                  <td class="num">
+                    <div class="action-group">
+                      <button class="row-btn" type="button" data-open-proj="${p.id}">Ledger</button>
+                      <button class="row-btn" type="button" data-edit-rec="project:${p.id}" ${!can('projects', 'edit') ? 'disabled' : ''}>Edit</button>
+                      <button class="row-btn danger" type="button" data-del-rec="project:${p.id}" ${!can('projects', 'delete') ? 'disabled' : ''}>Delete</button>
+                    </div>
+                  </td>
                 </tr>
               `).join('') : `<tr><td colspan="7" style="text-align:center;padding:28px;color:var(--ink-muted);">No matching projects found.</td></tr>`}
             </tbody>
           </table>
         </div>
+        ${pagerHTML('projects', pg)}
       </div>
     `;
 
@@ -950,6 +1046,7 @@
       type: (r) => r.type, amount: (r) => r.amount
     });
     const total = rows.reduce((s, r) => s + r.amount, 0);
+    const pg = paginate('clientPayments', rows);
 
     document.getElementById('view-client-payments').innerHTML = `
       <div class="view-head">
@@ -986,9 +1083,9 @@
       <div class="panel">
         <div class="table-scroll">
           <table class="ledger">
-            <thead><tr>${thSort('clientPayments', 'date', 'Date')}${thSort('clientPayments', 'id', 'Receipt')}${thSort('clientPayments', 'project', 'Project')}${thSort('clientPayments', 'type', 'Type')}<th>Method &amp; Signatory</th>${thSort('clientPayments', 'amount', 'Amount', true)}<th class="num">Action</th></tr></thead>
+            <thead><tr>${thSort('clientPayments', 'date', 'Date')}${thSort('clientPayments', 'id', 'Receipt')}${thSort('clientPayments', 'project', 'Project')}${thSort('clientPayments', 'type', 'Type')}<th>Method &amp; Signatory</th>${thSort('clientPayments', 'amount', 'Amount', true)}<th class="num">Actions</th></tr></thead>
             <tbody>
-              ${rows.map((c) => {
+              ${pg.items.map((c) => {
                 const p = getProject(c.projectId);
                 return `
                   <tr>
@@ -998,7 +1095,13 @@
                     <td><span class="badge ${c.type === 'Advance' ? 'accent' : 'pos'}">${c.type}</span></td>
                     <td>${esc(c.method)}<div style="font-size:11px;color:var(--ink-muted);">${esc(c.signatory)}</div></td>
                     <td class="num pos"><strong>${fmtBDT(c.amount)}</strong></td>
-                    <td class="num"><button class="row-btn" type="button" data-print-receipt="${c.id}">Print A4</button></td>
+                    <td class="num">
+                      <div class="action-group">
+                        <button class="row-btn" type="button" data-print-receipt="${c.id}">A4</button>
+                        <button class="row-btn" type="button" data-edit-rec="clientPayment:${c.id}" ${!can('projects', 'edit') ? 'disabled' : ''}>Edit</button>
+                        <button class="row-btn danger" type="button" data-del-rec="clientPayment:${c.id}" ${!can('projects', 'delete') ? 'disabled' : ''}>Delete</button>
+                      </div>
+                    </td>
                   </tr>
                 `;
               }).join('')}
@@ -1006,6 +1109,7 @@
             <tfoot><tr><td colspan="5">Total for active filters (${rows.length} receipts)</td><td class="num pos">${fmtBDT(total)}</td><td></td></tr></tfoot>
           </table>
         </div>
+        ${pagerHTML('clientPayments', pg)}
       </div>
     `;
 
@@ -1041,6 +1145,7 @@
       date: (r) => r.date, id: (r) => r.id, supplier: (r) => getSupplier(r.supplierId)?.name || '',
       amount: (r) => purchaseTotal(r)
     });
+    const pg = paginate('purchases', rows);
 
     document.getElementById('view-purchases').innerHTML = `
       <div class="view-head">
@@ -1065,6 +1170,8 @@
           <option value="all">All Suppliers</option>
           ${state.suppliers.map((s) => `<option value="${s.id}" ${f.supplierId === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
         </select>
+        <input class="erp-input" type="date" id="purFrom" value="${f.from}" title="From date">
+        <input class="erp-input" type="date" id="purTo" value="${f.to}" title="To date">
         <button class="util-btn" type="button" id="purReset">Reset</button>
         <div class="fuzzy-hint ${usedFuzzy ? 'show' : ''}">Typo-tolerant fuzzy match active for "${esc(f.q)}"</div>
       </div>
@@ -1072,9 +1179,9 @@
       <div class="panel">
         <div class="table-scroll">
           <table class="ledger">
-            <thead><tr>${thSort('purchases', 'date', 'Date')}${thSort('purchases', 'id', 'Invoice')}${thSort('purchases', 'supplier', 'Supplier')}<th>Scope &amp; Items</th>${thSort('purchases', 'amount', 'Total', true)}<th class="num">Action</th></tr></thead>
+            <thead><tr>${thSort('purchases', 'date', 'Date')}${thSort('purchases', 'id', 'Invoice')}${thSort('purchases', 'supplier', 'Supplier')}<th>Scope &amp; Items</th>${thSort('purchases', 'amount', 'Total', true)}<th class="num">Actions</th></tr></thead>
             <tbody>
-              ${rows.map((p) => {
+              ${pg.items.map((p) => {
                 const sup = getSupplier(p.supplierId);
                 const proj = p.projectId ? getProject(p.projectId) : null;
                 const itemSummary = p.items.map((it) => `${getMaterial(it.materialId)?.name} (${it.qty})`).join(', ');
@@ -1088,7 +1195,12 @@
                       <div style="font-size:11.5px;color:var(--ink-muted);margin-top:3px;">${esc(itemSummary)}</div>
                     </td>
                     <td class="num"><strong>${fmtBDT(purchaseTotal(p))}</strong></td>
-                    <td class="num"><button class="row-btn danger" type="button" data-del-purchase="${p.id}">Delete</button></td>
+                    <td class="num">
+                      <div class="action-group">
+                        <button class="row-btn" type="button" data-edit-rec="purchase:${p.id}" ${!can('procurement', 'edit') ? 'disabled' : ''}>Edit</button>
+                        <button class="row-btn danger" type="button" data-del-rec="purchase:${p.id}" ${!can('procurement', 'delete') ? 'disabled' : ''}>Delete</button>
+                      </div>
+                    </td>
                   </tr>
                 `;
               }).join('')}
@@ -1096,12 +1208,15 @@
             <tfoot><tr><td colspan="4">Total Purchases (${rows.length})</td><td class="num">${fmtBDT(rows.reduce((s, p) => s + purchaseTotal(p), 0))}</td><td></td></tr></tfoot>
           </table>
         </div>
+        ${pagerHTML('purchases', pg)}
       </div>
     `;
 
     bindSearchInput('purSearch', (v) => { state.filters.purchases.q = v; renderPurchases(); });
     document.getElementById('purProj').addEventListener('change', (e) => { state.filters.purchases.projectId = e.target.value; renderPurchases(); });
     document.getElementById('purSup').addEventListener('change', (e) => { state.filters.purchases.supplierId = e.target.value; renderPurchases(); });
+    document.getElementById('purFrom').addEventListener('change', (e) => { state.filters.purchases.from = e.target.value; renderPurchases(); });
+    document.getElementById('purTo').addEventListener('change', (e) => { state.filters.purchases.to = e.target.value; renderPurchases(); });
     document.getElementById('purReset').addEventListener('click', () => { state.filters.purchases = { q: '', projectId: 'all', supplierId: 'all', from: '', to: '' }; renderPurchases(); });
   }
 
@@ -1110,6 +1225,7 @@
     let usedFuzzy = false;
     const raw = computeStockRows().filter((r) => {
       if (!f.showZero && r.inStock <= 0) return false;
+      if (f.lowOnly && r.inStock >= state.settings.lowStockThreshold) return false;
       if (f.q) {
         const res = fuzzyScore(f.q, `${r.name} ${r.unit} ${r.workHead}`);
         if (!res.matched) return false;
@@ -1121,6 +1237,7 @@
       name: (r) => r.name, bought: (r) => r.boughtQty, sold: (r) => r.soldQty,
       inStock: (r) => r.inStock, avgRate: (r) => r.avgRate, value: (r) => r.value
     });
+    const pg = paginate('stock', rows);
 
     document.getElementById('view-stock').innerHTML = `
       <div class="view-head">
@@ -1137,9 +1254,8 @@
           <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
           <input type="search" id="stkSearch" value="${esc(f.q)}" placeholder="Fuzzy search material (try 'sylht', 'vitay', 'bhiti', 'khoa', 'semnt', 'guna')…">
         </div>
-        <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-secondary);">
-          <input type="checkbox" id="stkZero" ${f.showZero ? 'checked' : ''}> Include zero-balance items
-        </label>
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-secondary);"><input type="checkbox" id="stkLow" ${f.lowOnly ? 'checked' : ''}> Low-stock only (&lt; ${state.settings.lowStockThreshold})</label>
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-secondary);"><input type="checkbox" id="stkZero" ${f.showZero ? 'checked' : ''}> Include zero</label>
         <div class="fuzzy-hint ${usedFuzzy ? 'show' : ''}">Typo-tolerant fuzzy match active for "${esc(f.q)}"</div>
       </div>
 
@@ -1158,7 +1274,7 @@
               </tr>
             </thead>
             <tbody>
-              ${rows.map((r) => `
+              ${pg.items.map((r) => `
                 <tr>
                   <td><strong>${esc(r.name)}</strong></td>
                   <td class="mono">${esc(r.unit)}</td>
@@ -1170,23 +1286,27 @@
                 </tr>
               `).join('')}
             </tbody>
-            <tfoot><tr><td colspan="6">Total Warehouse Stock Valuation</td><td class="num">${fmtBDT(rows.reduce((s, r) => s + r.value, 0))}</td></tr></tfoot>
+            <tfoot><tr><td colspan="6">Total Warehouse Stock Valuation (${rows.length} items)</td><td class="num">${fmtBDT(rows.reduce((s, r) => s + r.value, 0))}</td></tr></tfoot>
           </table>
         </div>
+        ${pagerHTML('stock', pg)}
       </div>
     `;
 
     bindSearchInput('stkSearch', (v) => { state.filters.stock.q = v; renderStock(); });
+    document.getElementById('stkLow').addEventListener('change', (e) => { state.filters.stock.lowOnly = e.target.checked; renderStock(); });
     document.getElementById('stkZero').addEventListener('change', (e) => { state.filters.stock.showZero = e.target.checked; renderStock(); });
   }
 
   function renderSupplierPayments() {
     const f = state.filters.supplierPayments;
     let usedFuzzy = false;
-    const rows = state.supplierPayments.filter((sp) => {
+    const filtered = state.supplierPayments.filter((sp) => {
       const sup = getSupplier(sp.supplierId);
       if (f.supplierId !== 'all' && sp.supplierId !== f.supplierId) return false;
       if (f.method !== 'all' && sp.method !== f.method) return false;
+      if (f.from && sp.date < f.from) return false;
+      if (f.to && sp.date > f.to) return false;
       if (f.q) {
         const res = fuzzyScore(f.q, `${sp.id} ${sup?.name || ''} ${sp.purchaseId} ${sp.method} ${sp.note}`);
         if (!res.matched) return false;
@@ -1194,11 +1314,18 @@
       }
       return true;
     });
+    const rows = sortRows('supplierPayments', filtered, {
+      date: (r) => r.date, supplier: (r) => getSupplier(r.supplierId)?.name || '', amount: (r) => r.amount
+    });
+    const pg = paginate('supplierPayments', rows);
 
     document.getElementById('view-supplier-payments').innerHTML = `
       <div class="view-head">
         <div><h1>Supplier Payments</h1><p class="view-sub">Disbursements to material vendors against purchase invoices.</p></div>
-        <div class="head-actions"><button class="btn-primary" type="button" data-open-form="supplierPayment">+ Pay Supplier</button></div>
+        <div class="head-actions">
+          <button class="util-btn" type="button" data-action="export-supplier-payments">Export CSV</button>
+          <button class="btn-primary" type="button" data-open-form="supplierPayment">+ Pay Supplier</button>
+        </div>
       </div>
       <div class="toolbar">
         <div class="search-box">
@@ -1213,14 +1340,17 @@
           <option value="all">All Methods</option>
           ${PAYMENT_METHODS.map((m) => `<option value="${m}" ${f.method === m ? 'selected' : ''}>${m}</option>`).join('')}
         </select>
+        <input class="erp-input" type="date" id="spFrom" value="${f.from}" title="From date">
+        <input class="erp-input" type="date" id="spTo" value="${f.to}" title="To date">
+        <button class="util-btn" type="button" id="spReset">Reset</button>
         <div class="fuzzy-hint ${usedFuzzy ? 'show' : ''}">Typo-tolerant fuzzy match active for "${esc(f.q)}"</div>
       </div>
       <div class="panel">
         <div class="table-scroll">
           <table class="ledger">
-            <thead><tr><th>Date</th><th>Supplier</th><th>Against Purchase</th><th>Method</th><th>Note</th><th class="num">Amount</th></tr></thead>
+            <thead><tr>${thSort('supplierPayments', 'date', 'Date')}${thSort('supplierPayments', 'supplier', 'Supplier')}<th>Against Purchase</th><th>Method</th><th>Note</th>${thSort('supplierPayments', 'amount', 'Amount', true)}<th class="num">Actions</th></tr></thead>
             <tbody>
-              ${rows.map((sp) => `
+              ${pg.items.map((sp) => `
                 <tr>
                   <td class="mono">${sp.date}</td>
                   <td><strong>${esc(getSupplier(sp.supplierId)?.name)}</strong></td>
@@ -1228,29 +1358,41 @@
                   <td>${esc(sp.method)}</td>
                   <td>${esc(sp.note)}</td>
                   <td class="num"><strong>${fmtBDT(sp.amount)}</strong></td>
+                  <td class="num">
+                    <div class="action-group">
+                      <button class="row-btn" type="button" data-edit-rec="supplierPayment:${sp.id}" ${!can('procurement', 'edit') ? 'disabled' : ''}>Edit</button>
+                      <button class="row-btn danger" type="button" data-del-rec="supplierPayment:${sp.id}" ${!can('procurement', 'delete') ? 'disabled' : ''}>Delete</button>
+                    </div>
+                  </td>
                 </tr>
               `).join('')}
             </tbody>
-            <tfoot><tr><td colspan="5">Total Paid to Suppliers</td><td class="num">${fmtBDT(rows.reduce((s, r) => s + r.amount, 0))}</td></tr></tfoot>
+            <tfoot><tr><td colspan="5">Total Paid to Suppliers (${rows.length})</td><td class="num">${fmtBDT(rows.reduce((s, r) => s + r.amount, 0))}</td><td></td></tr></tfoot>
           </table>
         </div>
+        ${pagerHTML('supplierPayments', pg)}
       </div>
     `;
 
     bindSearchInput('spSearch', (v) => { state.filters.supplierPayments.q = v; renderSupplierPayments(); });
-    document.getElementById('spSup').addEventListener('change', (e) => { state.filters.supplierPayments.supplierId = e.target.value; renderSupplierPayments(); });
-    document.getElementById('spMethod').addEventListener('change', (e) => { state.filters.supplierPayments.method = e.target.value; renderSupplierPayments(); });
+    ['spSup:supplierId', 'spMethod:method', 'spFrom:from', 'spTo:to'].forEach((p) => {
+      const [id, k] = p.split(':');
+      document.getElementById(id).addEventListener('change', (e) => { state.filters.supplierPayments[k] = e.target.value; renderSupplierPayments(); });
+    });
+    document.getElementById('spReset').addEventListener('click', () => { state.filters.supplierPayments = { q: '', supplierId: 'all', method: 'all', from: '', to: '' }; renderSupplierPayments(); });
   }
 
   function renderSales() {
     const f = state.filters.sales;
     let usedFuzzy = false;
-    const rows = state.sales.filter((s) => {
+    const filtered = state.sales.filter((s) => {
       const cus = getCustomer(s.customerId);
       const due = saleDue(s);
       if (f.customerId !== 'all' && s.customerId !== f.customerId) return false;
       if (f.status === 'due' && due <= 0) return false;
       if (f.status === 'paid' && due > 0) return false;
+      if (f.from && s.date < f.from) return false;
+      if (f.to && s.date > f.to) return false;
       if (f.q) {
         const mats = s.items.map((it) => getMaterial(it.materialId)?.name || '').join(' ');
         const res = fuzzyScore(f.q, `${s.id} ${cus?.name || ''} ${mats} ${s.notes}`);
@@ -1259,6 +1401,11 @@
       }
       return true;
     });
+    const rows = sortRows('sales', filtered, {
+      date: (r) => r.date, id: (r) => r.id, customer: (r) => getCustomer(r.customerId)?.name || '',
+      net: (r) => saleNet(r), received: (r) => saleReceived(r), due: (r) => saleDue(r)
+    });
+    const pg = paginate('sales', rows);
 
     document.getElementById('view-sales').innerHTML = `
       <div class="view-head">
@@ -1283,15 +1430,18 @@
           <option value="due" ${f.status === 'due' ? 'selected' : ''}>Has Due Balance</option>
           <option value="paid" ${f.status === 'paid' ? 'selected' : ''}>Fully Paid</option>
         </select>
+        <input class="erp-input" type="date" id="salFrom" value="${f.from}" title="From date">
+        <input class="erp-input" type="date" id="salTo" value="${f.to}" title="To date">
+        <button class="util-btn" type="button" id="salReset">Reset</button>
         <div class="fuzzy-hint ${usedFuzzy ? 'show' : ''}">Typo-tolerant fuzzy match active for "${esc(f.q)}"</div>
       </div>
 
       <div class="panel">
         <div class="table-scroll">
           <table class="ledger">
-            <thead><tr><th>Date</th><th>Ref</th><th>Customer</th><th>Items Sold</th><th class="num">Net</th><th class="num">Received</th><th class="num">Due</th><th class="num">Action</th></tr></thead>
+            <thead><tr>${thSort('sales', 'date', 'Date')}${thSort('sales', 'id', 'Ref')}${thSort('sales', 'customer', 'Customer')}<th>Items Sold</th>${thSort('sales', 'net', 'Net', true)}${thSort('sales', 'received', 'Received', true)}${thSort('sales', 'due', 'Due', true)}<th class="num">Actions</th></tr></thead>
             <tbody>
-              ${rows.map((s) => {
+              ${pg.items.map((s) => {
                 const due = saleDue(s);
                 const mats = s.items.map((it) => `${getMaterial(it.materialId)?.name} (${it.qty})`).join(', ');
                 return `
@@ -1303,19 +1453,30 @@
                     <td class="num">${fmtBDT(saleNet(s))}</td>
                     <td class="num pos">${fmtBDT(saleReceived(s))}</td>
                     <td class="num ${due > 0 ? 'neg' : 'pos'}"><strong>${fmtBDT(due)}</strong></td>
-                    <td class="num">${due > 0 ? `<button class="row-btn" type="button" data-collect-sale="${s.id}">+ Collect</button>` : `<span class="badge pos">Settled</span>`}</td>
+                    <td class="num">
+                      <div class="action-group">
+                        ${due > 0 ? `<button class="row-btn" type="button" data-collect-sale="${s.id}">+ Collect</button>` : `<span class="badge pos">Settled</span>`}
+                        <button class="row-btn" type="button" data-edit-rec="sale:${s.id}" ${!can('sales', 'edit') ? 'disabled' : ''}>Edit</button>
+                        <button class="row-btn danger" type="button" data-del-rec="sale:${s.id}" ${!can('sales', 'delete') ? 'disabled' : ''}>Delete</button>
+                      </div>
+                    </td>
                   </tr>
                 `;
               }).join('')}
             </tbody>
+            <tfoot><tr><td colspan="4">Totals (${rows.length} sales)</td><td class="num">${fmtBDT(rows.reduce((a, s) => a + saleNet(s), 0))}</td><td class="num pos">${fmtBDT(rows.reduce((a, s) => a + saleReceived(s), 0))}</td><td class="num">${fmtBDT(rows.reduce((a, s) => a + saleDue(s), 0))}</td><td></td></tr></tfoot>
           </table>
         </div>
+        ${pagerHTML('sales', pg)}
       </div>
     `;
 
     bindSearchInput('salSearch', (v) => { state.filters.sales.q = v; renderSales(); });
-    document.getElementById('salCus').addEventListener('change', (e) => { state.filters.sales.customerId = e.target.value; renderSales(); });
-    document.getElementById('salStatus').addEventListener('change', (e) => { state.filters.sales.status = e.target.value; renderSales(); });
+    ['salCus:customerId', 'salStatus:status', 'salFrom:from', 'salTo:to'].forEach((p) => {
+      const [id, k] = p.split(':');
+      document.getElementById(id).addEventListener('change', (e) => { state.filters.sales[k] = e.target.value; renderSales(); });
+    });
+    document.getElementById('salReset').addEventListener('click', () => { state.filters.sales = { q: '', customerId: 'all', status: 'all', from: '', to: '' }; renderSales(); });
   }
 
   function renderProjectExpenses() {
@@ -1326,6 +1487,7 @@
       const p = getProject(e.projectId);
       if (f.projectId !== 'all' && e.projectId !== f.projectId) return false;
       if (f.workHead !== 'all' && e.parent !== f.workHead) return false;
+      if (f.method !== 'all' && e.method !== f.method) return false;
       if (f.from && e.date < f.from) return false;
       if (f.to && e.date > f.to) return false;
       if (f.q) {
@@ -1339,6 +1501,7 @@
       date: (r) => r.date, project: (r) => getProject(r.projectId)?.name || '',
       head: (r) => `${r.parent} ${r.child}`, amount: (r) => r.amount
     });
+    const pg = paginate('projectExpenses', rows);
 
     document.getElementById('view-project-expenses').innerHTML = `
       <div class="view-head">
@@ -1362,6 +1525,12 @@
           <option value="all">All Work Heads</option>
           ${allHeads.map((h) => `<option value="${h}" ${f.workHead === h ? 'selected' : ''}>${esc(h)}</option>`).join('')}
         </select>
+        <select class="erp-select" id="peMethod">
+          <option value="all">All Methods</option>
+          ${PAYMENT_METHODS.map((m) => `<option value="${m}" ${f.method === m ? 'selected' : ''}>${m}</option>`).join('')}
+        </select>
+        <input class="erp-input" type="date" id="peFrom" value="${f.from}" title="From date">
+        <input class="erp-input" type="date" id="peTo" value="${f.to}" title="To date">
         <button class="util-btn" type="button" id="peReset">Reset</button>
         <div class="fuzzy-hint ${usedFuzzy ? 'show' : ''}">Typo-tolerant fuzzy match active for "${esc(f.q)}"</div>
       </div>
@@ -1369,9 +1538,9 @@
       <div class="panel">
         <div class="table-scroll">
           <table class="ledger">
-            <thead><tr>${thSort('projectExpenses', 'date', 'Date')}${thSort('projectExpenses', 'project', 'Project')}${thSort('projectExpenses', 'head', 'Work Head → Leaf')}<th>Description &amp; Paid To</th><th>Method</th>${thSort('projectExpenses', 'amount', 'Amount', true)}</tr></thead>
+            <thead><tr>${thSort('projectExpenses', 'date', 'Date')}${thSort('projectExpenses', 'project', 'Project')}${thSort('projectExpenses', 'head', 'Work Head → Leaf')}<th>Description &amp; Paid To</th><th>Method</th>${thSort('projectExpenses', 'amount', 'Amount', true)}<th class="num">Actions</th></tr></thead>
             <tbody>
-              ${rows.map((e) => `
+              ${pg.items.map((e) => `
                 <tr>
                   <td class="mono">${e.date}</td>
                   <td><strong>${esc(getProject(e.projectId)?.name)}</strong></td>
@@ -1379,19 +1548,28 @@
                   <td>${esc(e.desc)}<div style="font-size:11px;color:var(--ink-muted);">Paid to: ${esc(e.paidTo)}</div></td>
                   <td>${esc(e.method)}</td>
                   <td class="num"><strong>${fmtBDT(e.amount)}</strong></td>
+                  <td class="num">
+                    <div class="action-group">
+                      <button class="row-btn" type="button" data-edit-rec="projectExpense:${e.id}" ${!can('expenses', 'edit') ? 'disabled' : ''}>Edit</button>
+                      <button class="row-btn danger" type="button" data-del-rec="projectExpense:${e.id}" ${!can('expenses', 'delete') ? 'disabled' : ''}>Delete</button>
+                    </div>
+                  </td>
                 </tr>
               `).join('')}
             </tbody>
-            <tfoot><tr><td colspan="5">Total Site &amp; Direct Expenses (${rows.length})</td><td class="num">${fmtBDT(rows.reduce((s, r) => s + r.amount, 0))}</td></tr></tfoot>
+            <tfoot><tr><td colspan="5">Total Site &amp; Direct Expenses (${rows.length})</td><td class="num">${fmtBDT(rows.reduce((s, r) => s + r.amount, 0))}</td><td></td></tr></tfoot>
           </table>
         </div>
+        ${pagerHTML('projectExpenses', pg)}
       </div>
     `;
 
     bindSearchInput('peSearch', (v) => { state.filters.projectExpenses.q = v; renderProjectExpenses(); });
-    document.getElementById('peProj').addEventListener('change', (e) => { state.filters.projectExpenses.projectId = e.target.value; renderProjectExpenses(); });
-    document.getElementById('peHead').addEventListener('change', (e) => { state.filters.projectExpenses.workHead = e.target.value; renderProjectExpenses(); });
-    document.getElementById('peReset').addEventListener('click', () => { state.filters.projectExpenses = { q: '', projectId: 'all', workHead: 'all', from: '', to: '' }; renderProjectExpenses(); });
+    ['peProj:projectId', 'peHead:workHead', 'peMethod:method', 'peFrom:from', 'peTo:to'].forEach((p) => {
+      const [id, k] = p.split(':');
+      document.getElementById(id).addEventListener('change', (e) => { state.filters.projectExpenses[k] = e.target.value; renderProjectExpenses(); });
+    });
+    document.getElementById('peReset').addEventListener('click', () => { state.filters.projectExpenses = { q: '', projectId: 'all', workHead: 'all', method: 'all', from: '', to: '' }; renderProjectExpenses(); });
   }
 
   function renderOfficeExpenses() {
@@ -1400,6 +1578,8 @@
     const filtered = state.officeExpenses.filter((o) => {
       if (f.office !== 'all' && o.office !== f.office) return false;
       if (f.category !== 'all' && o.category !== f.category) return false;
+      if (f.from && o.date < f.from) return false;
+      if (f.to && o.date > f.to) return false;
       if (f.q) {
         const res = fuzzyScore(f.q, `${o.office} ${o.category} ${o.desc} ${o.method}`);
         if (!res.matched) return false;
@@ -1410,11 +1590,15 @@
     const rows = sortRows('officeExpenses', filtered, {
       date: (r) => r.date, office: (r) => r.office, category: (r) => r.category, amount: (r) => r.amount
     });
+    const pg = paginate('officeExpenses', rows);
 
     document.getElementById('view-office-expenses').innerHTML = `
       <div class="view-head">
-        <div><h1>Office &amp; Branch Expenses</h1><p class="view-sub">Shariatpur Office, Madaripur Office, and Central Warehouse overhead. Salary rows auto-sync 1:1 from HR and are locked against double-editing.</p></div>
-        <div class="head-actions"><button class="btn-primary" type="button" data-open-form="officeExpense">+ New Office Expense</button></div>
+        <div><h1>Office &amp; Branch Expenses</h1><p class="view-sub">Shariatpur Office, Madaripur Office, and Central Warehouse overhead. Salary rows auto-sync 1:1 from HR and are locked against direct editing.</p></div>
+        <div class="head-actions">
+          <button class="util-btn" type="button" data-action="export-office-expenses">Export CSV</button>
+          <button class="btn-primary" type="button" data-open-form="officeExpense">+ New Office Expense</button>
+        </div>
       </div>
 
       <div class="toolbar">
@@ -1430,6 +1614,8 @@
           <option value="all">All Categories</option>
           ${OFFICE_EXP_CATEGORIES.map((c) => `<option value="${c}" ${f.category === c ? 'selected' : ''}>${c}</option>`).join('')}
         </select>
+        <input class="erp-input" type="date" id="oeFrom" value="${f.from}" title="From date">
+        <input class="erp-input" type="date" id="oeTo" value="${f.to}" title="To date">
         <button class="util-btn" type="button" id="oeReset">Reset</button>
         <div class="fuzzy-hint ${usedFuzzy ? 'show' : ''}">Typo-tolerant fuzzy match active for "${esc(f.q)}"</div>
       </div>
@@ -1437,9 +1623,9 @@
       <div class="panel">
         <div class="table-scroll">
           <table class="ledger">
-            <thead><tr>${thSort('officeExpenses', 'date', 'Date')}${thSort('officeExpenses', 'office', 'Branch')}${thSort('officeExpenses', 'category', 'Category')}<th>Description</th><th>Method</th>${thSort('officeExpenses', 'amount', 'Amount', true)}<th class="num">Lock</th></tr></thead>
+            <thead><tr>${thSort('officeExpenses', 'date', 'Date')}${thSort('officeExpenses', 'office', 'Branch')}${thSort('officeExpenses', 'category', 'Category')}<th>Description</th><th>Method</th>${thSort('officeExpenses', 'amount', 'Amount', true)}<th class="num">Actions</th></tr></thead>
             <tbody>
-              ${rows.map((o) => `
+              ${pg.items.map((o) => `
                 <tr>
                   <td class="mono">${o.date}</td>
                   <td><strong>${esc(o.office)}</strong></td>
@@ -1447,26 +1633,36 @@
                   <td>${esc(o.desc)}</td>
                   <td>${esc(o.method)}</td>
                   <td class="num"><strong>${fmtBDT(o.amount)}</strong></td>
-                  <td class="num">${o.salaryPaymentId ? `<span class="badge warn" title="Managed by HR SalaryPayment ${o.salaryPaymentId}">HR Locked</span>` : `<span class="badge">Editable</span>`}</td>
+                  <td class="num">
+                    ${o.salaryPaymentId
+                      ? `<span class="badge warn" title="Edit or delete via HR → Salary Payments (${o.salaryPaymentId})">HR Locked</span>`
+                      : `<div class="action-group">
+                           <button class="row-btn" type="button" data-edit-rec="officeExpense:${o.id}" ${!can('expenses', 'edit') ? 'disabled' : ''}>Edit</button>
+                           <button class="row-btn danger" type="button" data-del-rec="officeExpense:${o.id}" ${!can('expenses', 'delete') ? 'disabled' : ''}>Delete</button>
+                         </div>`}
+                  </td>
                 </tr>
               `).join('')}
             </tbody>
-            <tfoot><tr><td colspan="5">Total Office Expenses &amp; Synced Salaries</td><td class="num">${fmtBDT(rows.reduce((s, r) => s + r.amount, 0))}</td><td></td></tr></tfoot>
+            <tfoot><tr><td colspan="5">Total Office Expenses &amp; Synced Salaries (${rows.length})</td><td class="num">${fmtBDT(rows.reduce((s, r) => s + r.amount, 0))}</td><td></td></tr></tfoot>
           </table>
         </div>
+        ${pagerHTML('officeExpenses', pg)}
       </div>
     `;
 
     bindSearchInput('oeSearch', (v) => { state.filters.officeExpenses.q = v; renderOfficeExpenses(); });
-    document.getElementById('oeOffice').addEventListener('change', (e) => { state.filters.officeExpenses.office = e.target.value; renderOfficeExpenses(); });
-    document.getElementById('oeCat').addEventListener('change', (e) => { state.filters.officeExpenses.category = e.target.value; renderOfficeExpenses(); });
+    ['oeOffice:office', 'oeCat:category', 'oeFrom:from', 'oeTo:to'].forEach((p) => {
+      const [id, k] = p.split(':');
+      document.getElementById(id).addEventListener('change', (e) => { state.filters.officeExpenses[k] = e.target.value; renderOfficeExpenses(); });
+    });
     document.getElementById('oeReset').addEventListener('click', () => { state.filters.officeExpenses = { q: '', office: 'all', category: 'all', from: '', to: '' }; renderOfficeExpenses(); });
   }
 
   function renderHR() {
     const f = state.filters.hr;
     const emp = getEmp(state.selectedEmpId) || state.employees[0];
-    const es = empStats(emp);
+    const es = emp ? empStats(emp) : { paid: 0, adv: 0, payable: 0, netBalance: 0 };
 
     const tabsHtml = `
       <div class="subtabs" role="tablist">
@@ -1480,8 +1676,10 @@
     let bodyHtml = '';
     if (state.hrTab === 'employees') {
       let usedFuzzy = false;
-      const emps = state.employees.filter((e) => {
+      const filtered = state.employees.filter((e) => {
         const assign = e.assignType === 'office' ? e.office : (getProject(e.projectId)?.name || e.projectId);
+        if (f.assign === 'office' && e.assignType !== 'office') return false;
+        if (f.assign === 'project' && e.assignType !== 'project') return false;
         if (f.q) {
           const res = fuzzyScore(f.q, `${e.name} ${e.designation} ${assign} ${e.phone}`);
           if (!res.matched) return false;
@@ -1489,12 +1687,22 @@
         }
         return true;
       });
+      const rows = sortRows('hrEmp', filtered, {
+        name: (r) => r.name, joining: (r) => r.joining, salary: (r) => r.salary, balance: (r) => empStats(r).netBalance
+      });
+      const pg = paginate('hrEmp', rows);
+
       bodyHtml = `
         <div class="toolbar">
           <div class="search-box">
             <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
             <input type="search" id="hrSearch" value="${esc(f.q)}" placeholder="Fuzzy search employee, designation, branch (e.g. 'shariyatpur', 'engneer')…">
           </div>
+          <select class="erp-select" id="hrAssign">
+            <option value="all" ${f.assign === 'all' ? 'selected' : ''}>All Assignments</option>
+            <option value="office" ${f.assign === 'office' ? 'selected' : ''}>Office Staff Only</option>
+            <option value="project" ${f.assign === 'project' ? 'selected' : ''}>Site Project Staff Only</option>
+          </select>
           <button class="util-btn" type="button" data-open-form="absence">+ Log Absence</button>
           <button class="util-btn" type="button" data-open-form="adjustment">+ Deduction / Bonus</button>
           <button class="btn-primary" type="button" data-open-form="salaryPayment">+ Pay Salary / Advance</button>
@@ -1502,47 +1710,71 @@
         </div>
 
         <div class="panel">
-          <div class="panel-head"><h2>Employee Directory (Strict Office XOR Project Assignment)</h2><span class="panel-meta">CLICK ROW TO INSPECT ACCRUED LEDGER</span></div>
+          <div class="panel-head"><h2>Employee Directory (Strict Office XOR Project Assignment)</h2><span class="panel-meta">CLICK ROW TO INSPECT LEDGER</span></div>
           <div class="table-scroll">
             <table class="ledger">
-              <thead><tr><th>Employee</th><th>Assignment (XOR)</th><th>Joined</th><th class="num">Monthly Salary</th><th class="num">Paid + Adv</th><th class="num">Net Balance</th></tr></thead>
+              <thead><tr>${thSort('hrEmp', 'name', 'Employee')}<th>Assignment (XOR)</th>${thSort('hrEmp', 'joining', 'Joined')}${thSort('hrEmp', 'salary', 'Monthly Salary', true)}<th class="num">Paid + Adv</th>${thSort('hrEmp', 'balance', 'Net Balance', true)}<th class="num">Actions</th></tr></thead>
               <tbody>
-                ${emps.map((e) => {
+                ${pg.items.map((e) => {
                   const st = empStats(e);
                   const assign = e.assignType === 'office' ? `Office · ${e.office}` : `Project · ${e.projectId}`;
                   return `
-                    <tr class="clickable" data-select-emp="${e.id}" style="${e.id === emp.id ? 'background:var(--accent-soft);' : ''}">
-                      <td><strong>${esc(e.name)}</strong><div style="font-size:11px;color:var(--ink-muted);">${esc(e.designation)} · ${esc(e.phone)}</div></td>
+                    <tr style="${emp && e.id === emp.id ? 'background:var(--accent-soft);' : ''}">
+                      <td class="clickable" data-select-emp="${e.id}"><strong>${esc(e.name)}</strong><div style="font-size:11px;color:var(--ink-muted);">${esc(e.designation)} · ${esc(e.phone)}</div></td>
                       <td><span class="badge ${e.assignType === 'project' ? 'accent' : ''}">${esc(assign)}</span></td>
                       <td class="mono">${e.joining}</td>
                       <td class="num">${fmtBDT(e.salary)}</td>
                       <td class="num">${fmtBDT(st.paid + st.adv)}</td>
-                      <td class="num ${st.netBalance >= 0 ? 'pos' : 'warn'}"><strong>${fmtBDT(st.netBalance)}</strong> <span style="font-size:10px;">${st.netBalance >= 0 ? 'We owe' : 'Advance'}</span></td>
+                      <td class="num ${st.netBalance >= 0 ? 'pos' : 'warn'}"><strong>${fmtBDT(st.netBalance)}</strong></td>
+                      <td class="num">
+                        <div class="action-group">
+                          <button class="row-btn" type="button" data-edit-rec="employee:${e.id}" ${!can('hr', 'edit') ? 'disabled' : ''}>Edit</button>
+                          <button class="row-btn danger" type="button" data-del-rec="employee:${e.id}" ${!can('hr', 'delete') ? 'disabled' : ''}>Delete</button>
+                        </div>
+                      </td>
                     </tr>
                   `;
                 }).join('')}
               </tbody>
             </table>
           </div>
+          ${pagerHTML('hrEmp', pg)}
         </div>
 
+        ${emp ? `
         <div class="kpi-grid">
           <div class="kpi-card"><div class="kpi-label"><span>Selected Staff</span></div><div class="kpi-val" style="font-size:15px;">${esc(emp.name)}</div><div class="kpi-note">${emp.assignType === 'office' ? emp.office : `Project ${emp.projectId}`}</div></div>
           <div class="kpi-card"><div class="kpi-label"><span>Earned to Date</span></div><div class="kpi-val">${fmtBDT(emp.earned)}</div><div class="kpi-note">Daily prorated</div></div>
           <div class="kpi-card"><div class="kpi-label"><span>Absences &amp; Ded.</span></div><div class="kpi-val neg">− ${fmtBDT(emp.absenceDed + emp.adjDed)}</div><div class="kpi-note">Bonuses: + ${fmtBDT(emp.bonus)}</div></div>
           <div class="kpi-card"><div class="kpi-label"><span>Paid + Advances</span></div><div class="kpi-val">${fmtBDT(es.paid + es.adv)}</div><div class="kpi-note">Salary ${fmtBDT(es.paid)} · Adv ${fmtBDT(es.adv)}</div></div>
           <div class="kpi-card accent-pos"><div class="kpi-label"><span>Net Balance</span><span class="badge ${es.netBalance >= 0 ? 'pos' : 'warn'}">${es.netBalance >= 0 ? 'PAYABLE' : 'ADVANCE'}</span></div><div class="kpi-val ${es.netBalance >= 0 ? 'pos' : 'warn'}">${fmtBDT(es.netBalance)}</div></div>
-        </div>
+        </div>` : ''}
       `;
     } else if (state.hrTab === 'payments') {
+      const filtered = state.salaryPayments.filter((sp) => {
+        if (f.payType === 'salary' && sp.isAdvance) return false;
+        if (f.payType === 'advance' && !sp.isAdvance) return false;
+        return fuzzyScore(f.payQ, `${sp.id} ${getEmp(sp.empId)?.name || ''} ${sp.method} ${sp.note}`).matched;
+      });
+      const rows = sortRows('hrPay', filtered, { date: (r) => r.date, amount: (r) => r.amount });
+      const pg = paginate('hrPay', rows);
       bodyHtml = `
+        <div class="toolbar">
+          <div class="search-box"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="search" id="hrPayQ" value="${esc(f.payQ)}" placeholder="Fuzzy search staff, method, note…"></div>
+          <select class="erp-select" id="hrPayType">
+            <option value="all" ${f.payType === 'all' ? 'selected' : ''}>Salary + Advances</option>
+            <option value="salary" ${f.payType === 'salary' ? 'selected' : ''}>Regular Salary Only</option>
+            <option value="advance" ${f.payType === 'advance' ? 'selected' : ''}>Advances Only</option>
+          </select>
+          <button class="btn-primary" type="button" data-open-form="salaryPayment">+ Pay Salary</button>
+        </div>
         <div class="panel">
-          <div class="panel-head"><h2>Salary &amp; Advance Payments (1:1 Synced to Office Expenses)</h2><button class="btn-primary" type="button" data-open-form="salaryPayment">+ Pay Salary</button></div>
+          <div class="panel-head"><h2>Salary &amp; Advance Payments (1:1 Synced to Office Expenses)</h2><span class="panel-meta">DELETING ALSO REMOVES SYNCED OE ROW</span></div>
           <div class="table-scroll">
             <table class="ledger">
-              <thead><tr><th>Date</th><th>Employee</th><th>Type</th><th>Cost Allocation</th><th>Method</th><th class="num">Amount</th></tr></thead>
+              <thead><tr>${thSort('hrPay', 'date', 'Date')}<th>Employee</th><th>Type</th><th>Cost Allocation</th><th>Method</th>${thSort('hrPay', 'amount', 'Amount', true)}<th class="num">Actions</th></tr></thead>
               <tbody>
-                ${state.salaryPayments.map((sp) => `
+                ${pg.items.map((sp) => `
                   <tr>
                     <td class="mono">${sp.date}</td>
                     <td><strong>${esc(getEmp(sp.empId)?.name)}</strong></td>
@@ -1550,55 +1782,98 @@
                     <td class="mono">OE: ${sp.officeExpenseId}${sp.projectId ? ` · Proj: ${sp.projectId}` : ''}</td>
                     <td>${esc(sp.method)}</td>
                     <td class="num"><strong>${fmtBDT(sp.amount)}</strong></td>
+                    <td class="num">
+                      <div class="action-group">
+                        <button class="row-btn" type="button" data-edit-rec="salaryPayment:${sp.id}" ${!can('hr', 'edit') ? 'disabled' : ''}>Edit</button>
+                        <button class="row-btn danger" type="button" data-del-rec="salaryPayment:${sp.id}" ${!can('hr', 'delete') ? 'disabled' : ''}>Delete</button>
+                      </div>
+                    </td>
                   </tr>
                 `).join('')}
               </tbody>
             </table>
           </div>
+          ${pagerHTML('hrPay', pg)}
         </div>
       `;
     } else if (state.hrTab === 'absences') {
+      const filtered = state.absences.filter((a) => {
+        if (f.absUnpaid === 'unpaid' && !a.unpaid) return false;
+        if (f.absUnpaid === 'paid' && a.unpaid) return false;
+        return fuzzyScore(f.absQ, `${getEmp(a.empId)?.name || ''} ${a.reason} ${a.start}`).matched;
+      });
+      const rows = sortRows('hrAbs', filtered, { start: (r) => r.start, days: (r) => r.days });
+      const pg = paginate('hrAbs', rows);
       bodyHtml = `
+        <div class="toolbar">
+          <div class="search-box"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="search" id="hrAbsQ" value="${esc(f.absQ)}" placeholder="Fuzzy search employee, reason…"></div>
+          <select class="erp-select" id="hrAbsFilter"><option value="all">All Absences</option><option value="unpaid" ${f.absUnpaid === 'unpaid' ? 'selected' : ''}>Unpaid Only</option><option value="paid" ${f.absUnpaid === 'paid' ? 'selected' : ''}>Paid Leave Only</option></select>
+          <button class="btn-primary" type="button" data-open-form="absence">+ Log Absence</button>
+        </div>
         <div class="panel">
-          <div class="panel-head"><h2>Recorded Absences (Overlap-Protected)</h2><button class="btn-primary" type="button" data-open-form="absence">+ Log Absence</button></div>
           <div class="table-scroll">
             <table class="ledger">
-              <thead><tr><th>Employee</th><th>Period</th><th class="num">Days</th><th>Deduction</th><th>Reason</th></tr></thead>
+              <thead><tr><th>Employee</th>${thSort('hrAbs', 'start', 'Period')}${thSort('hrAbs', 'days', 'Days', true)}<th>Deduction</th><th>Reason</th><th class="num">Actions</th></tr></thead>
               <tbody>
-                ${state.absences.map((a) => `
+                ${pg.items.map((a) => `
                   <tr>
                     <td><strong>${esc(getEmp(a.empId)?.name)}</strong></td>
                     <td class="mono">${a.start}${a.end && a.end !== a.start ? ` → ${a.end}` : ''}${a.halfDay ? ' (Half)' : ''}</td>
                     <td class="num">${a.days}</td>
                     <td><span class="badge ${a.unpaid ? 'neg' : 'pos'}">${a.unpaid ? 'Unpaid' : 'Paid Leave'}</span></td>
                     <td>${esc(a.reason)}</td>
+                    <td class="num">
+                      <div class="action-group">
+                        <button class="row-btn" type="button" data-edit-rec="absence:${a.id}" ${!can('hr', 'edit') ? 'disabled' : ''}>Edit</button>
+                        <button class="row-btn danger" type="button" data-del-rec="absence:${a.id}" ${!can('hr', 'delete') ? 'disabled' : ''}>Delete</button>
+                      </div>
+                    </td>
                   </tr>
                 `).join('')}
               </tbody>
             </table>
           </div>
+          ${pagerHTML('hrAbs', pg)}
         </div>
       `;
     } else {
+      const filtered = state.adjustments.filter((a) => {
+        if (f.adjDir === 'ded' && !a.isDeduction) return false;
+        if (f.adjDir === 'bon' && a.isDeduction) return false;
+        return fuzzyScore(f.adjQ, `${getEmp(a.empId)?.name || ''} ${a.type} ${a.note}`).matched;
+      });
+      const rows = sortRows('hrAdj', filtered, { date: (r) => r.date, amount: (r) => r.amount });
+      const pg = paginate('hrAdj', rows);
       bodyHtml = `
+        <div class="toolbar">
+          <div class="search-box"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="search" id="hrAdjQ" value="${esc(f.adjQ)}" placeholder="Fuzzy search employee, bonus/fine title…"></div>
+          <select class="erp-select" id="hrAdjFilter"><option value="all">All Adjustments</option><option value="bon" ${f.adjDir === 'bon' ? 'selected' : ''}>Bonuses Only</option><option value="ded" ${f.adjDir === 'ded' ? 'selected' : ''}>Deductions Only</option></select>
+          <button class="btn-primary" type="button" data-open-form="adjustment">+ Add Adjustment</button>
+        </div>
         <div class="panel">
-          <div class="panel-head"><h2>Deductions &amp; Bonuses</h2><button class="btn-primary" type="button" data-open-form="adjustment">+ Add Adjustment</button></div>
           <div class="table-scroll">
             <table class="ledger">
-              <thead><tr><th>Date</th><th>Employee</th><th>Type</th><th>Note</th><th class="num">Impact</th></tr></thead>
+              <thead><tr>${thSort('hrAdj', 'date', 'Date')}<th>Employee</th><th>Type</th><th>Note</th>${thSort('hrAdj', 'amount', 'Impact', true)}<th class="num">Actions</th></tr></thead>
               <tbody>
-                ${state.adjustments.map((a) => `
+                ${pg.items.map((a) => `
                   <tr>
                     <td class="mono">${a.date}</td>
                     <td><strong>${esc(getEmp(a.empId)?.name)}</strong></td>
                     <td><span class="badge ${a.isDeduction ? 'neg' : 'pos'}">${esc(a.type)}</span></td>
                     <td>${esc(a.note)}</td>
                     <td class="num ${a.isDeduction ? 'neg' : 'pos'}"><strong>${a.isDeduction ? '− ' : '+ '}${fmtBDT(a.amount)}</strong></td>
+                    <td class="num">
+                      <div class="action-group">
+                        <button class="row-btn" type="button" data-edit-rec="adjustment:${a.id}" ${!can('hr', 'edit') ? 'disabled' : ''}>Edit</button>
+                        <button class="row-btn danger" type="button" data-del-rec="adjustment:${a.id}" ${!can('hr', 'delete') ? 'disabled' : ''}>Delete</button>
+                      </div>
+                    </td>
                   </tr>
                 `).join('')}
               </tbody>
             </table>
           </div>
+          ${pagerHTML('hrAdj', pg)}
         </div>
       `;
     }
@@ -1614,6 +1889,19 @@
 
     if (document.getElementById('hrSearch')) {
       bindSearchInput('hrSearch', (v) => { state.filters.hr.q = v; renderHR(); });
+      document.getElementById('hrAssign').addEventListener('change', (e) => { state.filters.hr.assign = e.target.value; renderHR(); });
+    }
+    if (document.getElementById('hrPayQ')) {
+      bindSearchInput('hrPayQ', (v) => { state.filters.hr.payQ = v; renderHR(); });
+      document.getElementById('hrPayType').addEventListener('change', (e) => { state.filters.hr.payType = e.target.value; renderHR(); });
+    }
+    if (document.getElementById('hrAbsQ')) {
+      bindSearchInput('hrAbsQ', (v) => { state.filters.hr.absQ = v; renderHR(); });
+      document.getElementById('hrAbsFilter').addEventListener('change', (e) => { state.filters.hr.absUnpaid = e.target.value; renderHR(); });
+    }
+    if (document.getElementById('hrAdjQ')) {
+      bindSearchInput('hrAdjQ', (v) => { state.filters.hr.adjQ = v; renderHR(); });
+      document.getElementById('hrAdjFilter').addEventListener('change', (e) => { state.filters.hr.adjDir = e.target.value; renderHR(); });
     }
   }
 
@@ -1621,20 +1909,35 @@
     const f = state.filters.parties;
     const isSup = state.partyTab === 'suppliers';
     const list = isSup ? state.suppliers : state.customers;
+    const cats = [...new Set(list.map((x) => x.category))];
     let usedFuzzy = false;
-    const rows = list.filter((x) => {
+    const filtered = list.filter((x) => {
+      if (f.category !== 'all' && x.category !== f.category) return false;
       if (f.q) {
         const res = fuzzyScore(f.q, `${x.name} ${x.category} ${x.phone} ${x.address}`);
         if (!res.matched) return false;
         if (!res.exact) usedFuzzy = true;
       }
       return true;
+    }).map((x) => {
+      const billed = isSup
+        ? state.purchases.filter((p) => p.supplierId === x.id).reduce((s, p) => s + purchaseTotal(p), 0)
+        : state.sales.filter((s) => s.customerId === x.id).reduce((sum, s) => sum + saleNet(s), 0);
+      const settled = isSup
+        ? state.supplierPayments.filter((p) => p.supplierId === x.id).reduce((s, p) => s + p.amount, 0)
+        : state.sales.filter((s) => s.customerId === x.id).reduce((sum, s) => sum + saleReceived(s), 0);
+      return { ...x, billed, settled, bal: Math.max(0, billed - settled) };
     });
+    const rows = sortRows('parties', filtered, { name: (r) => r.name, billed: (r) => r.billed, bal: (r) => r.bal });
+    const pg = paginate('parties', rows);
 
     document.getElementById('view-parties').innerHTML = `
       <div class="view-head">
         <div><h1>Suppliers &amp; Customers Directory</h1><p class="view-sub">Unified ledger visibility into vendor payables and material customer receivables.</p></div>
-        <div class="head-actions"><button class="btn-primary" type="button" data-open-form="party">+ Add ${isSup ? 'Supplier' : 'Customer'}</button></div>
+        <div class="head-actions">
+          <button class="util-btn" type="button" data-action="export-parties">Export CSV</button>
+          <button class="btn-primary" type="button" data-open-form="party">+ Add ${isSup ? 'Supplier' : 'Customer'}</button>
+        </div>
       </div>
       <div class="subtabs">
         <button class="subtab" type="button" data-party-tab="suppliers" aria-selected="${isSup}">Suppliers (${state.suppliers.length})</button>
@@ -1645,38 +1948,41 @@
           <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
           <input type="search" id="ptySearch" value="${esc(f.q)}" placeholder="Fuzzy search name, category, phone, city (e.g. 'shariyatpur', 'madaripor')…">
         </div>
+        <select class="erp-select" id="ptyCat">
+          <option value="all">All Categories</option>
+          ${cats.map((c) => `<option value="${esc(c)}" ${f.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+        </select>
         <div class="fuzzy-hint ${usedFuzzy ? 'show' : ''}">Typo-tolerant fuzzy match active for "${esc(f.q)}"</div>
       </div>
       <div class="panel">
         <div class="table-scroll">
           <table class="ledger">
-            <thead><tr><th>Name</th><th>Category</th><th>Phone &amp; Address</th><th class="num">${isSup ? 'Total Billed' : 'Total Sales'}</th><th class="num">${isSup ? 'Paid' : 'Received'}</th><th class="num">${isSup ? 'Payable' : 'Receivable'}</th></tr></thead>
+            <thead><tr>${thSort('parties', 'name', 'Name')}<th>Category</th><th>Phone &amp; Address</th>${thSort('parties', 'billed', isSup ? 'Total Billed' : 'Total Sales', true)}<th class="num">${isSup ? 'Paid' : 'Received'}</th>${thSort('parties', 'bal', isSup ? 'Payable' : 'Receivable', true)}<th class="num">Actions</th></tr></thead>
             <tbody>
-              ${rows.map((x) => {
-                const billed = isSup
-                  ? state.purchases.filter((p) => p.supplierId === x.id).reduce((s, p) => s + purchaseTotal(p), 0)
-                  : state.sales.filter((s) => s.customerId === x.id).reduce((sum, s) => sum + saleNet(s), 0);
-                const settled = isSup
-                  ? state.supplierPayments.filter((p) => p.supplierId === x.id).reduce((s, p) => s + p.amount, 0)
-                  : state.sales.filter((s) => s.customerId === x.id).reduce((sum, s) => sum + saleReceived(s), 0);
-                const bal = Math.max(0, billed - settled);
-                return `
-                  <tr>
-                    <td><strong>${esc(x.name)}</strong></td>
-                    <td><span class="badge">${esc(x.category)}</span></td>
-                    <td>${esc(x.phone)}<div style="font-size:11px;color:var(--ink-muted);">${esc(x.address)}</div></td>
-                    <td class="num">${fmtBDT(billed)}</td>
-                    <td class="num pos">${fmtBDT(settled)}</td>
-                    <td class="num ${bal > 0 ? 'warn' : 'pos'}"><strong>${fmtBDT(bal)}</strong></td>
-                  </tr>
-                `;
-              }).join('')}
+              ${pg.items.map((x) => `
+                <tr>
+                  <td><strong>${esc(x.name)}</strong></td>
+                  <td><span class="badge">${esc(x.category)}</span></td>
+                  <td>${esc(x.phone)}<div style="font-size:11px;color:var(--ink-muted);">${esc(x.address)}</div></td>
+                  <td class="num">${fmtBDT(x.billed)}</td>
+                  <td class="num pos">${fmtBDT(x.settled)}</td>
+                  <td class="num ${x.bal > 0 ? 'warn' : 'pos'}"><strong>${fmtBDT(x.bal)}</strong></td>
+                  <td class="num">
+                    <div class="action-group">
+                      <button class="row-btn" type="button" data-edit-rec="party:${x.id}" ${!can(isSup ? 'procurement' : 'sales', 'edit') ? 'disabled' : ''}>Edit</button>
+                      <button class="row-btn danger" type="button" data-del-rec="party:${x.id}" ${!can(isSup ? 'procurement' : 'sales', 'delete') ? 'disabled' : ''}>Delete</button>
+                    </div>
+                  </td>
+                </tr>
+              `).join('')}
             </tbody>
           </table>
         </div>
+        ${pagerHTML('parties', pg)}
       </div>
     `;
     bindSearchInput('ptySearch', (v) => { state.filters.parties.q = v; renderParties(); });
+    document.getElementById('ptyCat').addEventListener('change', (e) => { state.filters.parties.category = e.target.value; renderParties(); });
   }
 
   function renderUsersAndRoles() {
@@ -1700,6 +2006,9 @@
         return true;
       });
 
+      const sortedUsers = sortRows('users', rows, { name: (r) => r.name, role: (r) => getRole(r.roleId)?.name || '', status: (r) => (r.active ? 'A' : 'Z') });
+      const pg = paginate('users', sortedUsers);
+
       body = `
         <div class="toolbar">
           <div class="search-box">
@@ -1721,9 +2030,9 @@
         <div class="panel">
           <div class="table-scroll">
             <table class="ledger">
-              <thead><tr><th>User</th><th>Login Email &amp; Phone</th><th>Role</th><th>Branch / Scope</th><th>Status</th><th class="num">Actions</th></tr></thead>
+              <thead><tr>${thSort('users', 'name', 'User')}<th>Login Email &amp; Phone</th>${thSort('users', 'role', 'Role')}<th>Branch / Scope</th>${thSort('users', 'status', 'Status')}<th class="num">Actions</th></tr></thead>
               <tbody>
-                ${rows.map((u) => {
+                ${pg.items.map((u) => {
                   const r = getRole(u.roleId);
                   const isMe = u.id === state.currentUserId;
                   return `
@@ -1741,10 +2050,12 @@
                       <td><span class="badge ${r?.slug === 'super_admin' ? 'accent' : ''}">${esc(r?.name || '—')}</span></td>
                       <td>${esc(u.scope)}</td>
                       <td><span class="badge ${u.active ? 'pos' : 'neg'}">${u.active ? 'Active' : 'Suspended'}</span></td>
-                      <td class="num" style="white-space:nowrap;">
+                      <td class="num">
                         ${admin ? `
-                          <button class="row-btn" type="button" data-edit-user="${u.id}">Edit</button>
-                          ${!isMe ? `<button class="row-btn ${u.active ? 'danger' : ''}" type="button" data-toggle-user="${u.id}">${u.active ? 'Suspend' : 'Activate'}</button>` : ''}
+                          <div class="action-group">
+                            <button class="row-btn" type="button" data-edit-user="${u.id}">Edit</button>
+                            ${!isMe ? `<button class="row-btn" type="button" data-toggle-user="${u.id}">${u.active ? 'Suspend' : 'Activate'}</button><button class="row-btn danger" type="button" data-del-rec="user:${u.id}">Delete</button>` : ''}
+                          </div>
                         ` : `<span class="badge">Admin Only</span>`}
                       </td>
                     </tr>
@@ -1753,6 +2064,7 @@
               </tbody>
             </table>
           </div>
+          ${pagerHTML('users', pg)}
         </div>
       `;
     } else {
@@ -1788,7 +2100,10 @@
                 <h2>Permissions: ${esc(role.name)}</h2>
                 <div style="font-size:11.5px;color:var(--ink-muted);margin-top:2px;">${esc(role.desc)}</div>
               </div>
-              <span class="badge ${role.slug === 'super_admin' ? 'warn' : 'pos'}">${role.slug === 'super_admin' ? 'Immutable (Lockout Guard)' : admin ? 'Live Editable' : 'Read-Only'}</span>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <span class="badge ${role.slug === 'super_admin' ? 'warn' : 'pos'}">${role.slug === 'super_admin' ? 'Immutable (Lockout Guard)' : admin ? 'Live Editable' : 'Read-Only'}</span>
+                ${admin && !role.system ? `<button class="row-btn danger" type="button" data-del-rec="role:${role.id}">Delete Role</button>` : ''}
+              </div>
             </div>
             <div class="table-scroll">
               <table class="ledger">
@@ -1961,19 +2276,32 @@
         </div>
       `;
     } else {
+      const af = state.filters.audit;
+      const filteredAudit = state.auditLogs.filter((a) => {
+        if (af.action !== 'all' && a.action !== af.action) return false;
+        return fuzzyScore(af.q, `${a.actor} ${a.role} ${a.action} ${a.entity} ${a.summary}`).matched;
+      });
+      const pg = paginate('audit', filteredAudit);
       body = `
+        <div class="toolbar">
+          <div class="search-box"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="search" id="audSearch" value="${esc(af.q)}" placeholder="Fuzzy search actor, entity, action summary…"></div>
+          <select class="erp-select" id="audAct">
+            <option value="all">All Actions</option>
+            ${['CREATE', 'UPDATE', 'DELETE', 'SYNC', 'BLOCKED', 'SECURITY', 'REQUEST'].map((ac) => `<option ${af.action === ac ? 'selected' : ''}>${ac}</option>`).join('')}
+          </select>
+        </div>
         <div class="panel">
-          <div class="panel-head"><h2>Immutable Financial, IAM &amp; Settings Audit Log</h2><span class="panel-meta">${state.auditLogs.length} EVENTS</span></div>
+          <div class="panel-head"><h2>Immutable Financial, IAM &amp; Settings Audit Log</h2><span class="panel-meta">${filteredAudit.length} EVENTS</span></div>
           <div class="table-scroll">
             <table class="ledger">
               <thead><tr><th>Timestamp (BST)</th><th>Actor</th><th>Role</th><th>Action</th><th>Entity</th><th>Summary</th></tr></thead>
               <tbody>
-                ${state.auditLogs.map((a) => `
+                ${pg.items.map((a) => `
                   <tr>
                     <td class="mono">${a.ts}</td>
                     <td>${esc(a.actor)}</td>
                     <td><span class="badge">${esc(a.role)}</span></td>
-                    <td><span class="badge ${a.action === 'BLOCKED' ? 'neg' : 'pos'}">${esc(a.action)}</span></td>
+                    <td><span class="badge ${a.action === 'BLOCKED' || a.action === 'DELETE' ? 'neg' : 'pos'}">${esc(a.action)}</span></td>
                     <td class="mono">${esc(a.entity)}</td>
                     <td>${esc(a.summary)}</td>
                   </tr>
@@ -1981,6 +2309,7 @@
               </tbody>
             </table>
           </div>
+          ${pagerHTML('audit', pg)}
         </div>
       `;
     }
@@ -2041,6 +2370,10 @@
         logAudit('UPDATE', 'security_policy', 'Updated user self-service & session policies');
         showToast('Security policy updated.');
       });
+    }
+    if (document.getElementById('audSearch')) {
+      bindSearchInput('audSearch', (v) => { state.filters.audit.q = v; renderSetup(); });
+      document.getElementById('audAct').addEventListener('change', (e) => { state.filters.audit.action = e.target.value; renderSetup(); });
     }
   }
 
@@ -2294,68 +2627,77 @@
   let activeFormKind = null;
   const todayISO = '2026-12-31';
 
-  function buildCategoryOptgroups(kind) {
+  function buildCategoryOptgroups(kind, selectedVal = '') {
     const tree = kind === 'direct' ? EXPENSE_TREE.direct : EXPENSE_TREE.project;
     return Object.entries(tree).map(([parent, kids]) =>
-      `<optgroup label="${esc(parent)}">${kids.map((c) => `<option value="${esc(parent)}|||${esc(c)}">${esc(parent)} → ${esc(c)}</option>`).join('')}</optgroup>`
+      `<optgroup label="${esc(parent)}">${kids.map((c) => {
+        const val = `${parent}|||${c}`;
+        return `<option value="${esc(val)}" ${val === selectedVal ? 'selected' : ''}>${esc(parent)} → ${esc(c)}</option>`;
+      }).join('')}</optgroup>`
     ).join('');
   }
 
+  let activeEditId = null;
+
   function openFormModal(kind, preset = {}) {
     activeFormKind = kind;
+    activeEditId = preset.editId || null;
     const errBox = `<div class="f-err" id="formErr"></div>`;
 
     if (kind === 'project') {
-      formDlgTitle.textContent = 'New Project / Service Contract';
+      const rec = activeEditId ? getProject(activeEditId) : null;
+      formDlgTitle.textContent = rec ? `Edit Project — ${rec.id}` : 'New Project / Service Contract';
       formDlgBody.innerHTML = errBox + `
         <div class="form-grid">
-          <div class="f-field col-span-2"><label for="fName">Project Name *</label><input id="fName" name="name" required placeholder="e.g. Mr. Karim — 5-Story Residence"></div>
-          <div class="f-field"><label for="fClient">Client Name *</label><input id="fClient" name="client" required placeholder="Mr. Karim"></div>
+          <div class="f-field col-span-2"><label for="fName">Project Name *</label><input id="fName" name="name" required value="${esc(rec?.name || '')}" placeholder="e.g. Mr. Karim — 5-Story Residence"></div>
+          <div class="f-field"><label for="fClient">Client Name *</label><input id="fClient" name="client" required value="${esc(rec?.client || '')}" placeholder="Mr. Karim"></div>
           <div class="f-field"><label for="fVert">Business Vertical *</label>
             <select id="fVert" name="vertical">
-              <option value="Building Construction">Building Construction (Project-wise · 8 Work Heads)</option>
-              <option value="Design">Design Services (Direct · 7 Deliverables)</option>
-              <option value="Piling">Piling Contract (Direct · Transport/Machine/Labor)</option>
-              <option value="Interior">Interior Work (Direct)</option>
+              ${['Building Construction', 'Design', 'Piling', 'Interior'].map((v) => `<option value="${v}" ${rec?.vertical === v ? 'selected' : ''}>${v}</option>`).join('')}
             </select>
           </div>
-          <div class="f-field"><label for="fLoc">Location *</label><input id="fLoc" name="location" required placeholder="Shariatpur / Madaripur / Dhaka"></div>
-          <div class="f-field"><label for="fBudget">Contract Value / Budget (BDT) *</label><input id="fBudget" name="budget" type="number" min="1" required placeholder="5000000"></div>
-          <div class="f-field"><label for="fAuth">Authorized In-Charge</label><input id="fAuth" name="authPerson" placeholder="Engr. Mahmudul"></div>
-          <div class="f-field"><label for="fPhone">Authorized Phone</label><input id="fPhone" name="authPhone" placeholder="+880 17XX-XXXXXX"></div>
+          <div class="f-field"><label for="fLoc">Location *</label><input id="fLoc" name="location" required value="${esc(rec?.location || '')}" placeholder="Shariatpur / Madaripur / Dhaka"></div>
+          <div class="f-field"><label for="fBudget">Contract Value / Budget (BDT) *</label><input id="fBudget" name="budget" type="number" min="1" required value="${rec ? rec.budget : ''}" placeholder="5000000"></div>
+          <div class="f-field"><label for="fAuth">Authorized In-Charge</label><input id="fAuth" name="authPerson" value="${esc(rec?.authPerson || '')}" placeholder="Engr. Mahmudul"></div>
+          <div class="f-field"><label for="fPhone">Authorized Phone</label><input id="fPhone" name="authPhone" value="${esc(rec?.authPhone || '')}" placeholder="+880 17XX-XXXXXX"></div>
+          ${rec ? `<div class="f-field col-span-2"><label><input type="checkbox" name="active" ${rec.active ? 'checked' : ''}> Active project (uncheck to close/archive)</label></div>` : ''}
         </div>
       `;
     } else if (kind === 'clientPayment') {
-      formDlgTitle.textContent = 'Record Client Payment (Generates A4 Receipt)';
+      const rec = activeEditId ? state.clientPayments.find((c) => c.id === activeEditId) : null;
+      const selProj = rec?.projectId || preset.projectId;
+      formDlgTitle.textContent = rec ? `Edit Client Payment — ${rec.id}` : 'Record Client Payment (Generates A4 Receipt)';
       formDlgBody.innerHTML = errBox + `
         <div class="form-grid">
           <div class="f-field col-span-2"><label for="fProj">Project *</label>
-            <select id="fProj" name="projectId">${state.projects.map((p) => `<option value="${p.id}" ${preset.projectId === p.id ? 'selected' : ''}>${p.id} · ${esc(p.name)}</option>`).join('')}</select>
+            <select id="fProj" name="projectId">${state.projects.map((p) => `<option value="${p.id}" ${selProj === p.id ? 'selected' : ''}>${p.id} · ${esc(p.name)}</option>`).join('')}</select>
           </div>
-          <div class="f-field"><label for="fDate">Payment Date *</label><input id="fDate" name="date" type="date" value="${todayISO}" required></div>
-          <div class="f-field"><label for="fAmt">Amount (BDT) *</label><input id="fAmt" name="amount" type="number" min="1" required placeholder="500000"><div class="f-help mono" id="fWordsPreview">Taka Zero Only</div></div>
-          <div class="f-field"><label for="fType">Payment Type</label><select id="fType" name="type"><option>Advance</option><option selected>Running</option><option>Final</option><option>Other</option></select></div>
-          <div class="f-field"><label for="fMethod">Payment Method</label><select id="fMethod" name="method">${PAYMENT_METHODS.map((m) => `<option>${m}</option>`).join('')}</select></div>
-          <div class="f-field"><label for="fSig">Receipt Signatory</label><select id="fSig" name="signatory">${SIGNATORIES.map((s) => `<option>${esc(s.name)}</option>`).join('')}</select></div>
-          <div class="f-field"><label for="fNote">Note / Slip Ref</label><input id="fNote" name="note" placeholder="Bank ref or bill stage"></div>
+          <div class="f-field"><label for="fDate">Payment Date *</label><input id="fDate" name="date" type="date" value="${rec?.date || todayISO}" required></div>
+          <div class="f-field"><label for="fAmt">Amount (BDT) *</label><input id="fAmt" name="amount" type="number" min="1" required value="${rec ? rec.amount : ''}" placeholder="500000"><div class="f-help mono" id="fWordsPreview">${takaInWords(rec?.amount || 0)}</div></div>
+          <div class="f-field"><label for="fType">Payment Type</label><select id="fType" name="type">${['Advance', 'Running', 'Final', 'Other'].map((t) => `<option ${(rec?.type || 'Running') === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+          <div class="f-field"><label for="fMethod">Payment Method</label><select id="fMethod" name="method">${PAYMENT_METHODS.map((m) => `<option ${rec?.method === m ? 'selected' : ''}>${m}</option>`).join('')}</select></div>
+          <div class="f-field"><label for="fSig">Receipt Signatory</label><select id="fSig" name="signatory">${SIGNATORIES.map((s) => `<option ${rec?.signatory === s.name ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></div>
+          <div class="f-field"><label for="fNote">Note / Slip Ref</label><input id="fNote" name="note" value="${esc(rec?.note || '')}" placeholder="Bank ref or bill stage"></div>
         </div>
       `;
       document.getElementById('fAmt').addEventListener('input', (e) => {
         document.getElementById('fWordsPreview').textContent = takaInWords(Number(e.target.value));
       });
     } else if (kind === 'purchase') {
-      formDlgTitle.textContent = 'New Material Purchase Invoice (Multi-Item)';
+      const rec = activeEditId ? state.purchases.find((p) => p.id === activeEditId) : null;
+      const catSel = rec?.category ? rec.category.replace(' → ', '|||') : '';
+      formDlgTitle.textContent = rec ? `Edit Purchase — ${rec.id}` : 'New Material Purchase Invoice (Multi-Item)';
       formDlgBody.innerHTML = errBox + `
         <div class="form-grid">
-          <div class="f-field"><label for="fSup">Supplier *</label><select id="fSup" name="supplierId">${state.suppliers.map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></div>
-          <div class="f-field"><label for="fDate">Invoice Date *</label><input id="fDate" name="date" type="date" value="${todayISO}" required></div>
+          <div class="f-field"><label for="fSup">Supplier *</label><select id="fSup" name="supplierId">${state.suppliers.map((s) => `<option value="${s.id}" ${rec?.supplierId === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></div>
+          <div class="f-field"><label for="fDate">Invoice Date *</label><input id="fDate" name="date" type="date" value="${rec?.date || todayISO}" required></div>
           <div class="f-field"><label for="fProj">Allocation Scope</label>
             <select id="fProj" name="projectId">
               <option value="">Central Warehouse Stock (No Project)</option>
-              ${state.projects.map((p) => `<option value="${p.id}">${p.id} · ${esc(p.client)} (${p.vertical})</option>`).join('')}
+              ${state.projects.map((p) => `<option value="${p.id}" ${rec?.projectId === p.id ? 'selected' : ''}>${p.id} · ${esc(p.client)} (${p.vertical})</option>`).join('')}
             </select>
           </div>
-          <div class="f-field"><label for="fCat">Expense Category (if Site-Allocated)</label><select id="fCat" name="category"><option value="">— Stock / Auto —</option>${buildCategoryOptgroups('project')}</select></div>
+          <div class="f-field"><label for="fCat">Expense Category (if Site-Allocated)</label><select id="fCat" name="category"><option value="">— Stock / Auto —</option>${buildCategoryOptgroups('project', catSel)}</select></div>
           <div class="f-field col-span-2">
             <div style="display:flex;justify-content:space-between;align-items:center;"><label style="margin:0;">Material Line Items *</label><button class="row-btn" type="button" id="addLineRowBtn">+ Add Item</button></div>
             <table class="line-items-table"><thead><tr><th>Material</th><th style="width:90px;">Qty</th><th style="width:110px;">Rate (৳)</th><th class="num" style="width:110px;">Amount</th><th style="width:32px;"></th></tr></thead><tbody id="lineItemsBody"></tbody></table>
@@ -2363,54 +2705,62 @@
           </div>
         </div>
       `;
-      addMasterDetailRow('purchase');
+      if (rec?.items?.length) rec.items.forEach((it) => addMasterDetailRow('purchase', {}, it));
+      else addMasterDetailRow('purchase');
       document.getElementById('addLineRowBtn').addEventListener('click', () => addMasterDetailRow('purchase'));
     } else if (kind === 'sale') {
+      const rec = activeEditId ? state.sales.find((s) => s.id === activeEditId) : null;
       const stockMap = Object.fromEntries(computeStockRows().map((r) => [r.id, r]));
-      formDlgTitle.textContent = 'New Material Sale (tracks_stock Enforced)';
+      formDlgTitle.textContent = rec ? `Edit Material Sale — ${rec.id}` : 'New Material Sale (tracks_stock Enforced)';
       formDlgBody.innerHTML = errBox + `
         <div class="form-grid">
-          <div class="f-field"><label for="fCus">Customer *</label><select id="fCus" name="customerId">${state.customers.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div>
-          <div class="f-field"><label for="fCat">Sale Category</label><select id="fCat" name="categoryId">${SALE_CATEGORIES.map((c) => `<option value="${c.id}">${esc(c.name)} ${c.tracksStock ? '(Stock Checked)' : ''}</option>`).join('')}</select></div>
-          <div class="f-field"><label for="fDate">Sale Date *</label><input id="fDate" name="date" type="date" value="${todayISO}" required></div>
-          <div class="f-field"><label for="fDisc">Discount (BDT)</label><input id="fDisc" name="discount" type="number" min="0" value="0"></div>
+          <div class="f-field"><label for="fCus">Customer *</label><select id="fCus" name="customerId">${state.customers.map((c) => `<option value="${c.id}" ${rec?.customerId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
+          <div class="f-field"><label for="fCat">Sale Category</label><select id="fCat" name="categoryId">${SALE_CATEGORIES.map((c) => `<option value="${c.id}" ${rec?.categoryId === c.id ? 'selected' : ''}>${esc(c.name)} ${c.tracksStock ? '(Stock Checked)' : ''}</option>`).join('')}</select></div>
+          <div class="f-field"><label for="fDate">Sale Date *</label><input id="fDate" name="date" type="date" value="${rec?.date || todayISO}" required></div>
+          <div class="f-field"><label for="fDisc">Discount (BDT)</label><input id="fDisc" name="discount" type="number" min="0" value="${rec ? rec.discount : 0}"></div>
           <div class="f-field col-span-2">
             <div style="display:flex;justify-content:space-between;align-items:center;"><label style="margin:0;">Items (Available Warehouse Qty Shown) *</label><button class="row-btn" type="button" id="addLineRowBtn">+ Add Item</button></div>
             <table class="line-items-table"><thead><tr><th>Material (In Stock)</th><th style="width:90px;">Qty</th><th style="width:110px;">Rate (৳)</th><th class="num" style="width:110px;">Amount</th><th style="width:32px;"></th></tr></thead><tbody id="lineItemsBody"></tbody></table>
             <div class="mono" style="text-align:right;margin-top:8px;font-weight:600;" id="lineGrandTotal">Net Total: ৳ 0</div>
           </div>
-          <div class="f-field"><label for="fInitPay">Initial Payment Received (BDT)</label><input id="fInitPay" name="initPay" type="number" min="0" value="0"></div>
-          <div class="f-field"><label for="fMethod">Payment Method</label><select id="fMethod" name="method">${PAYMENT_METHODS.map((m) => `<option>${m}</option>`).join('')}</select></div>
+          ${!rec ? `
+            <div class="f-field"><label for="fInitPay">Initial Payment Received (BDT)</label><input id="fInitPay" name="initPay" type="number" min="0" value="0"></div>
+            <div class="f-field"><label for="fMethod">Payment Method</label><select id="fMethod" name="method">${PAYMENT_METHODS.map((m) => `<option>${m}</option>`).join('')}</select></div>
+          ` : ''}
         </div>
       `;
-      addMasterDetailRow('sale', stockMap);
+      if (rec?.items?.length) rec.items.forEach((it) => addMasterDetailRow('sale', stockMap, it));
+      else addMasterDetailRow('sale', stockMap);
       document.getElementById('addLineRowBtn').addEventListener('click', () => addMasterDetailRow('sale', stockMap));
     } else if (kind === 'supplierPayment') {
-      formDlgTitle.textContent = 'Record Supplier Payment';
+      const rec = activeEditId ? state.supplierPayments.find((s) => s.id === activeEditId) : null;
+      formDlgTitle.textContent = rec ? `Edit Supplier Payment — ${rec.id}` : 'Record Supplier Payment';
       formDlgBody.innerHTML = errBox + `
         <div class="form-grid">
-          <div class="f-field"><label for="fSup">Supplier *</label><select id="fSup" name="supplierId">${state.suppliers.map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></div>
-          <div class="f-field"><label for="fPur">For Purchase (Optional)</label><select id="fPur" name="purchaseId"><option value="">General Account</option>${state.purchases.map((p) => `<option value="${p.id}">${p.id}</option>`).join('')}</select></div>
-          <div class="f-field"><label for="fDate">Date *</label><input id="fDate" name="date" type="date" value="${todayISO}" required></div>
-          <div class="f-field"><label for="fAmt">Amount (BDT) *</label><input id="fAmt" name="amount" type="number" min="1" required placeholder="250000"></div>
-          <div class="f-field"><label for="fMethod">Payment Method</label><select id="fMethod" name="method">${PAYMENT_METHODS.map((m) => `<option>${m}</option>`).join('')}</select></div>
-          <div class="f-field"><label for="fNote">Note</label><input id="fNote" name="note" placeholder="Challan / bill settlement"></div>
+          <div class="f-field"><label for="fSup">Supplier *</label><select id="fSup" name="supplierId">${state.suppliers.map((s) => `<option value="${s.id}" ${rec?.supplierId === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></div>
+          <div class="f-field"><label for="fPur">For Purchase (Optional)</label><select id="fPur" name="purchaseId"><option value="">General Account</option>${state.purchases.map((p) => `<option value="${p.id}" ${rec?.purchaseId === p.id ? 'selected' : ''}>${p.id}</option>`).join('')}</select></div>
+          <div class="f-field"><label for="fDate">Date *</label><input id="fDate" name="date" type="date" value="${rec?.date || todayISO}" required></div>
+          <div class="f-field"><label for="fAmt">Amount (BDT) *</label><input id="fAmt" name="amount" type="number" min="1" required value="${rec ? rec.amount : ''}" placeholder="250000"></div>
+          <div class="f-field"><label for="fMethod">Payment Method</label><select id="fMethod" name="method">${PAYMENT_METHODS.map((m) => `<option ${rec?.method === m ? 'selected' : ''}>${m}</option>`).join('')}</select></div>
+          <div class="f-field"><label for="fNote">Note</label><input id="fNote" name="note" value="${esc(rec?.note || '')}" placeholder="Challan / bill settlement"></div>
         </div>
       `;
     } else if (kind === 'projectExpense') {
-      const initProj = getProject(preset.projectId) || state.projects[0];
-      formDlgTitle.textContent = 'Record Project Expense / Labor Payment';
+      const rec = activeEditId ? state.projectExpenses.find((x) => x.id === activeEditId) : null;
+      const initProj = getProject(rec?.projectId || preset.projectId) || state.projects[0];
+      const catSel = rec ? `${rec.parent}|||${rec.child}` : '';
+      formDlgTitle.textContent = rec ? `Edit Project Expense — ${rec.id}` : 'Record Project Expense / Labor Payment';
       formDlgBody.innerHTML = errBox + `
         <div class="form-grid">
           <div class="f-field col-span-2"><label for="fProj">Project * (Auto-filters valid 2-level Work Heads)</label>
             <select id="fProj" name="projectId">${state.projects.map((p) => `<option value="${p.id}" ${p.id === initProj.id ? 'selected' : ''}>${p.id} · ${esc(p.name)} [${p.kind === 'project' ? 'Project-wise' : 'Direct'}]</option>`).join('')}</select>
           </div>
-          <div class="f-field col-span-2"><label for="fCat">Work Head → Sub-Category (Leaf Only) *</label><select id="fCat" name="catPair">${buildCategoryOptgroups(initProj.kind)}</select></div>
-          <div class="f-field"><label for="fDate">Date *</label><input id="fDate" name="date" type="date" value="${todayISO}" required></div>
-          <div class="f-field"><label for="fAmt">Amount (BDT) *</label><input id="fAmt" name="amount" type="number" min="1" required placeholder="30000"></div>
-          <div class="f-field"><label for="fPaidTo">Paid To (Mistri / Vendor) *</label><input id="fPaidTo" name="paidTo" required placeholder="e.g. Mizan Mistri Gang"></div>
-          <div class="f-field"><label for="fMethod">Payment Method</label><select id="fMethod" name="method">${PAYMENT_METHODS.map((m) => `<option>${m}</option>`).join('')}</select></div>
-          <div class="f-field col-span-2"><label for="fDesc">Description *</label><input id="fDesc" name="desc" required placeholder="e.g. Civil Work Labor Payment or 22 No. Guna 5kg"></div>
+          <div class="f-field col-span-2"><label for="fCat">Work Head → Sub-Category (Leaf Only) *</label><select id="fCat" name="catPair">${buildCategoryOptgroups(initProj.kind, catSel)}</select></div>
+          <div class="f-field"><label for="fDate">Date *</label><input id="fDate" name="date" type="date" value="${rec?.date || todayISO}" required></div>
+          <div class="f-field"><label for="fAmt">Amount (BDT) *</label><input id="fAmt" name="amount" type="number" min="1" required value="${rec ? rec.amount : ''}" placeholder="30000"></div>
+          <div class="f-field"><label for="fPaidTo">Paid To (Mistri / Vendor) *</label><input id="fPaidTo" name="paidTo" required value="${esc(rec?.paidTo || '')}" placeholder="e.g. Mizan Mistri Gang"></div>
+          <div class="f-field"><label for="fMethod">Payment Method</label><select id="fMethod" name="method">${PAYMENT_METHODS.map((m) => `<option ${rec?.method === m ? 'selected' : ''}>${m}</option>`).join('')}</select></div>
+          <div class="f-field col-span-2"><label for="fDesc">Description *</label><input id="fDesc" name="desc" required value="${esc(rec?.desc || '')}" placeholder="e.g. Civil Work Labor Payment or 22 No. Guna 5kg"></div>
         </div>
       `;
       document.getElementById('fProj').addEventListener('change', (e) => {
@@ -2418,84 +2768,92 @@
         document.getElementById('fCat').innerHTML = buildCategoryOptgroups(pr?.kind || 'project');
       });
     } else if (kind === 'officeExpense') {
-      formDlgTitle.textContent = 'Record Office / Branch Expense';
+      const rec = activeEditId ? state.officeExpenses.find((x) => x.id === activeEditId) : null;
+      formDlgTitle.textContent = rec ? `Edit Office Expense — ${rec.id}` : 'Record Office / Branch Expense';
       formDlgBody.innerHTML = errBox + `
         <div class="form-grid">
-          <div class="f-field"><label for="fOff">Branch / Office *</label><select id="fOff" name="office">${OFFICES.map((o) => `<option>${o}</option>`).join('')}</select></div>
-          <div class="f-field"><label for="fCat">Category *</label><select id="fCat" name="category">${OFFICE_EXP_CATEGORIES.filter((c) => c !== 'Staff Salary').map((c) => `<option>${c}</option>`).join('')}</select><div class="f-help">Staff Salary is recorded via HR to prevent double-counting.</div></div>
-          <div class="f-field"><label for="fDate">Date *</label><input id="fDate" name="date" type="date" value="${todayISO}" required></div>
-          <div class="f-field"><label for="fAmt">Amount (BDT) *</label><input id="fAmt" name="amount" type="number" min="1" required placeholder="15000"></div>
-          <div class="f-field"><label for="fMethod">Method</label><select id="fMethod" name="method">${PAYMENT_METHODS.map((m) => `<option>${m}</option>`).join('')}</select></div>
-          <div class="f-field"><label for="fDesc">Description *</label><input id="fDesc" name="desc" required placeholder="Rent, snacks, plotter paper…"></div>
+          <div class="f-field"><label for="fOff">Branch / Office *</label><select id="fOff" name="office">${OFFICES.map((o) => `<option ${rec?.office === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>
+          <div class="f-field"><label for="fCat">Category *</label><select id="fCat" name="category">${OFFICE_EXP_CATEGORIES.filter((c) => c !== 'Staff Salary').map((c) => `<option ${rec?.category === c ? 'selected' : ''}>${c}</option>`).join('')}</select><div class="f-help">Staff Salary is managed via HR to prevent double-counting.</div></div>
+          <div class="f-field"><label for="fDate">Date *</label><input id="fDate" name="date" type="date" value="${rec?.date || todayISO}" required></div>
+          <div class="f-field"><label for="fAmt">Amount (BDT) *</label><input id="fAmt" name="amount" type="number" min="1" required value="${rec ? rec.amount : ''}" placeholder="15000"></div>
+          <div class="f-field"><label for="fMethod">Method</label><select id="fMethod" name="method">${PAYMENT_METHODS.map((m) => `<option ${rec?.method === m ? 'selected' : ''}>${m}</option>`).join('')}</select></div>
+          <div class="f-field"><label for="fDesc">Description *</label><input id="fDesc" name="desc" required value="${esc(rec?.desc || '')}" placeholder="Rent, snacks, plotter paper…"></div>
         </div>
       `;
     } else if (kind === 'employee') {
-      formDlgTitle.textContent = 'Add Employee (Strict Office XOR Project)';
+      const rec = activeEditId ? getEmp(activeEditId) : null;
+      const isOff = !rec || rec.assignType === 'office';
+      formDlgTitle.textContent = rec ? `Edit Employee — ${rec.name}` : 'Add Employee (Strict Office XOR Project)';
       formDlgBody.innerHTML = errBox + `
         <div class="form-grid">
-          <div class="f-field"><label for="fName">Full Name *</label><input id="fName" name="name" required placeholder="Engr. Hasan Mahmud"></div>
-          <div class="f-field"><label for="fDesig">Designation *</label><input id="fDesig" name="designation" required placeholder="Site Supervisor"></div>
+          <div class="f-field"><label for="fName">Full Name *</label><input id="fName" name="name" required value="${esc(rec?.name || '')}" placeholder="Engr. Hasan Mahmud"></div>
+          <div class="f-field"><label for="fDesig">Designation *</label><input id="fDesig" name="designation" required value="${esc(rec?.designation || '')}" placeholder="Site Supervisor"></div>
           <div class="f-field"><label for="fAssignType">Assigned To (XOR Rule) *</label>
-            <select id="fAssignType" name="assignType"><option value="office">Company Branch / Office</option><option value="project">Dedicated Construction Project</option></select>
+            <select id="fAssignType" name="assignType"><option value="office" ${isOff ? 'selected' : ''}>Company Branch / Office</option><option value="project" ${!isOff ? 'selected' : ''}>Dedicated Construction Project</option></select>
           </div>
-          <div class="f-field" id="fAssignTargetWrap"><label for="fAssignTarget">Select Office *</label>
-            <select id="fAssignTarget" name="assignTarget">${OFFICES.map((o) => `<option value="${o}">${o}</option>`).join('')}</select>
+          <div class="f-field" id="fAssignTargetWrap"><label for="fAssignTarget">Select ${isOff ? 'Office' : 'Project'} *</label>
+            <select id="fAssignTarget" name="assignTarget">${isOff ? OFFICES.map((o) => `<option value="${o}" ${rec?.office === o ? 'selected' : ''}>${o}</option>`).join('') : state.projects.map((p) => `<option value="${p.id}" ${rec?.projectId === p.id ? 'selected' : ''}>${p.id} · ${esc(p.name)}</option>`).join('')}</select>
           </div>
-          <div class="f-field"><label for="fJoin">Joining Date *</label><input id="fJoin" name="joining" type="date" value="${todayISO}" required></div>
-          <div class="f-field"><label for="fSal">Monthly Salary (BDT) *</label><input id="fSal" name="salary" type="number" min="1" required placeholder="35000"></div>
-          <div class="f-field col-span-2"><label for="fPhone">Phone</label><input id="fPhone" name="phone" placeholder="+880 17XX-XXXXXX"></div>
+          <div class="f-field"><label for="fJoin">Joining Date *</label><input id="fJoin" name="joining" type="date" value="${rec?.joining || todayISO}" required></div>
+          <div class="f-field"><label for="fSal">Monthly Salary (BDT) *</label><input id="fSal" name="salary" type="number" min="1" required value="${rec ? rec.salary : ''}" placeholder="35000"></div>
+          <div class="f-field col-span-2"><label for="fPhone">Phone</label><input id="fPhone" name="phone" value="${esc(rec?.phone || '')}" placeholder="+880 17XX-XXXXXX"></div>
         </div>
       `;
       document.getElementById('fAssignType').addEventListener('change', (e) => {
-        const isOff = e.target.value === 'office';
+        const off = e.target.value === 'office';
         const wrap = document.getElementById('fAssignTargetWrap');
-        wrap.innerHTML = `<label for="fAssignTarget">Select ${isOff ? 'Office' : 'Project'} *</label>
-          <select id="fAssignTarget" name="assignTarget">${isOff ? OFFICES.map((o) => `<option value="${o}">${o}</option>`).join('') : state.projects.map((p) => `<option value="${p.id}">${p.id} · ${esc(p.name)}</option>`).join('')}</select>`;
+        wrap.innerHTML = `<label for="fAssignTarget">Select ${off ? 'Office' : 'Project'} *</label>
+          <select id="fAssignTarget" name="assignTarget">${off ? OFFICES.map((o) => `<option value="${o}">${o}</option>`).join('') : state.projects.map((p) => `<option value="${p.id}">${p.id} · ${esc(p.name)}</option>`).join('')}</select>`;
       });
     } else if (kind === 'salaryPayment') {
-      formDlgTitle.textContent = 'Pay Salary / Advance (Auto-Syncs Office Expense)';
+      const rec = activeEditId ? state.salaryPayments.find((x) => x.id === activeEditId) : null;
+      formDlgTitle.textContent = rec ? `Edit Salary Payment — ${rec.id}` : 'Pay Salary / Advance (Auto-Syncs Office Expense)';
       formDlgBody.innerHTML = errBox + `
         <div class="form-grid">
-          <div class="f-field col-span-2"><label for="fEmp">Employee *</label><select id="fEmp" name="empId">${state.employees.map((e) => `<option value="${e.id}">${esc(e.name)} (${e.assignType === 'office' ? e.office : e.projectId}) — Balance: ${fmtBDT(empStats(e).netBalance)}</option>`).join('')}</select></div>
-          <div class="f-field"><label for="fDate">Date *</label><input id="fDate" name="date" type="date" value="${todayISO}" required></div>
-          <div class="f-field"><label for="fAmt">Amount (BDT) *</label><input id="fAmt" name="amount" type="number" min="1" required placeholder="45000"></div>
-          <div class="f-field"><label for="fMethod">Method</label><select id="fMethod" name="method">${PAYMENT_METHODS.map((m) => `<option>${m}</option>`).join('')}</select></div>
-          <div class="f-field"><label for="fAdv">Payment Category</label><select id="fAdv" name="isAdvance"><option value="0">Regular Salary</option><option value="1">Salary Advance</option></select></div>
-          <div class="f-field col-span-2"><label for="fNote">Note</label><input id="fNote" name="note" placeholder="December salary disbursement"><div class="f-help">Automatically creates a locked 1:1 Office Expense row and snapshots project cost if site-assigned.</div></div>
+          <div class="f-field col-span-2"><label for="fEmp">Employee *</label><select id="fEmp" name="empId" ${rec ? 'disabled' : ''}>${state.employees.map((e) => `<option value="${e.id}" ${rec?.empId === e.id ? 'selected' : ''}>${esc(e.name)} (${e.assignType === 'office' ? e.office : e.projectId}) — Balance: ${fmtBDT(empStats(e).netBalance)}</option>`).join('')}</select>${rec ? `<input type="hidden" name="empId" value="${rec.empId}">` : ''}</div>
+          <div class="f-field"><label for="fDate">Date *</label><input id="fDate" name="date" type="date" value="${rec?.date || todayISO}" required></div>
+          <div class="f-field"><label for="fAmt">Amount (BDT) *</label><input id="fAmt" name="amount" type="number" min="1" required value="${rec ? rec.amount : ''}" placeholder="45000"></div>
+          <div class="f-field"><label for="fMethod">Method</label><select id="fMethod" name="method">${PAYMENT_METHODS.map((m) => `<option ${rec?.method === m ? 'selected' : ''}>${m}</option>`).join('')}</select></div>
+          <div class="f-field"><label for="fAdv">Payment Category</label><select id="fAdv" name="isAdvance"><option value="0" ${!rec?.isAdvance ? 'selected' : ''}>Regular Salary</option><option value="1" ${rec?.isAdvance ? 'selected' : ''}>Salary Advance</option></select></div>
+          <div class="f-field col-span-2"><label for="fNote">Note</label><input id="fNote" name="note" value="${esc(rec?.note || '')}" placeholder="December salary disbursement"><div class="f-help">Automatically keeps its 1:1 Office Expense row synchronized.</div></div>
         </div>
       `;
     } else if (kind === 'absence') {
-      formDlgTitle.textContent = 'Log Employee Absence';
+      const rec = activeEditId ? state.absences.find((x) => x.id === activeEditId) : null;
+      formDlgTitle.textContent = rec ? `Edit Absence — ${rec.id}` : 'Log Employee Absence';
       formDlgBody.innerHTML = errBox + `
         <div class="form-grid">
-          <div class="f-field col-span-2"><label for="fEmp">Employee *</label><select id="fEmp" name="empId">${state.employees.map((e) => `<option value="${e.id}">${esc(e.name)}</option>`).join('')}</select></div>
-          <div class="f-field"><label for="fStart">Start Date *</label><input id="fStart" name="start" type="date" value="${todayISO}" required></div>
-          <div class="f-field"><label for="fEnd">End Date</label><input id="fEnd" name="end" type="date" value="${todayISO}"></div>
-          <div class="f-field"><label><input type="checkbox" name="halfDay"> Half day (0.5 day)</label></div>
-          <div class="f-field"><label><input type="checkbox" name="unpaid" checked> Unpaid (deduct from salary)</label></div>
-          <div class="f-field col-span-2"><label for="fReason">Reason</label><input id="fReason" name="reason" placeholder="Leave reason"></div>
+          <div class="f-field col-span-2"><label for="fEmp">Employee *</label><select id="fEmp" name="empId">${state.employees.map((e) => `<option value="${e.id}" ${rec?.empId === e.id ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select></div>
+          <div class="f-field"><label for="fStart">Start Date *</label><input id="fStart" name="start" type="date" value="${rec?.start || todayISO}" required></div>
+          <div class="f-field"><label for="fEnd">End Date</label><input id="fEnd" name="end" type="date" value="${rec?.end || todayISO}"></div>
+          <div class="f-field"><label><input type="checkbox" name="halfDay" ${rec?.halfDay ? 'checked' : ''}> Half day (0.5 day)</label></div>
+          <div class="f-field"><label><input type="checkbox" name="unpaid" ${!rec || rec.unpaid ? 'checked' : ''}> Unpaid (deduct from salary)</label></div>
+          <div class="f-field col-span-2"><label for="fReason">Reason</label><input id="fReason" name="reason" value="${esc(rec?.reason || '')}" placeholder="Leave reason"></div>
         </div>
       `;
     } else if (kind === 'adjustment') {
-      formDlgTitle.textContent = 'Add Deduction or Bonus';
+      const rec = activeEditId ? state.adjustments.find((x) => x.id === activeEditId) : null;
+      formDlgTitle.textContent = rec ? `Edit Adjustment — ${rec.id}` : 'Add Deduction or Bonus';
       formDlgBody.innerHTML = errBox + `
         <div class="form-grid">
-          <div class="f-field col-span-2"><label for="fEmp">Employee *</label><select id="fEmp" name="empId">${state.employees.map((e) => `<option value="${e.id}">${esc(e.name)}</option>`).join('')}</select></div>
-          <div class="f-field"><label for="fType">Adjustment Title *</label><input id="fType" name="type" required placeholder="e.g. Site Bonus / Late Fine"></div>
-          <div class="f-field"><label for="fDir">Effect</label><select id="fDir" name="isDeduction"><option value="0">Bonus / Addition (+)</option><option value="1">Deduction (−)</option></select></div>
-          <div class="f-field"><label for="fDate">Date *</label><input id="fDate" name="date" type="date" value="${todayISO}" required></div>
-          <div class="f-field"><label for="fAmt">Amount (BDT) *</label><input id="fAmt" name="amount" type="number" min="1" required placeholder="5000"></div>
-          <div class="f-field col-span-2"><label for="fNote">Note</label><input id="fNote" name="note" placeholder="Reason for bonus or deduction"></div>
+          <div class="f-field col-span-2"><label for="fEmp">Employee *</label><select id="fEmp" name="empId">${state.employees.map((e) => `<option value="${e.id}" ${rec?.empId === e.id ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select></div>
+          <div class="f-field"><label for="fType">Adjustment Title *</label><input id="fType" name="type" required value="${esc(rec?.type || '')}" placeholder="e.g. Site Bonus / Late Fine"></div>
+          <div class="f-field"><label for="fDir">Effect</label><select id="fDir" name="isDeduction"><option value="0" ${!rec?.isDeduction ? 'selected' : ''}>Bonus / Addition (+)</option><option value="1" ${rec?.isDeduction ? 'selected' : ''}>Deduction (−)</option></select></div>
+          <div class="f-field"><label for="fDate">Date *</label><input id="fDate" name="date" type="date" value="${rec?.date || todayISO}" required></div>
+          <div class="f-field"><label for="fAmt">Amount (BDT) *</label><input id="fAmt" name="amount" type="number" min="1" required value="${rec ? rec.amount : ''}" placeholder="5000"></div>
+          <div class="f-field col-span-2"><label for="fNote">Note</label><input id="fNote" name="note" value="${esc(rec?.note || '')}" placeholder="Reason for bonus or deduction"></div>
         </div>
       `;
     } else if (kind === 'party') {
-      formDlgTitle.textContent = state.partyTab === 'suppliers' ? 'Add Material Supplier' : 'Add Material Customer';
+      const isSup = state.partyTab === 'suppliers';
+      const rec = activeEditId ? (isSup ? getSupplier(activeEditId) : getCustomer(activeEditId)) : null;
+      formDlgTitle.textContent = rec ? `Edit ${isSup ? 'Supplier' : 'Customer'} — ${rec.name}` : (isSup ? 'Add Material Supplier' : 'Add Material Customer');
       formDlgBody.innerHTML = errBox + `
         <div class="form-grid">
-          <div class="f-field"><label for="fName">Name *</label><input id="fName" name="name" required placeholder="e.g. Shariatpur Hardware Traders"></div>
-          <div class="f-field"><label for="fCat">Category *</label><input id="fCat" name="category" required placeholder="Steel / Bricks / Contractor"></div>
-          <div class="f-field"><label for="fPhone">Phone *</label><input id="fPhone" name="phone" required placeholder="+880 17XX-XXXXXX"></div>
-          <div class="f-field"><label for="fAddr">Address</label><input id="fAddr" name="address" placeholder="Shariatpur / Madaripur / Dhaka"></div>
+          <div class="f-field"><label for="fName">Name *</label><input id="fName" name="name" required value="${esc(rec?.name || '')}" placeholder="e.g. Shariatpur Hardware Traders"></div>
+          <div class="f-field"><label for="fCat">Category *</label><input id="fCat" name="category" required value="${esc(rec?.category || '')}" placeholder="Steel / Bricks / Contractor"></div>
+          <div class="f-field"><label for="fPhone">Phone *</label><input id="fPhone" name="phone" required value="${esc(rec?.phone || '')}" placeholder="+880 17XX-XXXXXX"></div>
+          <div class="f-field"><label for="fAddr">Address</label><input id="fAddr" name="address" value="${esc(rec?.address || '')}" placeholder="Shariatpur / Madaripur / Dhaka"></div>
         </div>
       `;
     } else if (kind === 'user') {
@@ -2533,18 +2891,20 @@
     formDialog.showModal();
   }
 
-  function addMasterDetailRow(mode, stockMap = {}) {
+  function addMasterDetailRow(mode, stockMap = {}, presetItem = null) {
     const tbody = document.getElementById('lineItemsBody');
     const tr = document.createElement('tr');
     const matOpts = state.materials.map((m) => {
       const stk = stockMap[m.id] ? ` (Avail: ${stockMap[m.id].inStock} ${m.unit})` : ` (${m.unit})`;
-      return `<option value="${m.id}">${esc(m.name)}${stk}</option>`;
+      return `<option value="${m.id}" ${presetItem?.materialId === m.id ? 'selected' : ''}>${esc(m.name)}${stk}</option>`;
     }).join('');
+    const initQty = presetItem ? presetItem.qty : 10;
+    const initRate = presetItem ? presetItem.rate : 550;
     tr.innerHTML = `
       <td><select class="li-mat">${matOpts}</select></td>
-      <td><input class="li-qty" type="number" min="0.1" step="any" value="10"></td>
-      <td><input class="li-rate" type="number" min="1" step="any" value="550"></td>
-      <td class="num li-amt">৳ 5,500</td>
+      <td><input class="li-qty" type="number" min="0.1" step="any" value="${initQty}"></td>
+      <td><input class="li-rate" type="number" min="1" step="any" value="${initRate}"></td>
+      <td class="num li-amt">${fmtBDT(initQty * initRate)}</td>
       <td><button class="row-btn danger li-rem" type="button">×</button></td>
     `;
     tbody.appendChild(tr);
@@ -2581,35 +2941,72 @@
 
     if (activeFormKind === 'project') {
       if (!val('name') || !val('client') || num('budget') <= 0) return showFormError('Name, Client, and positive Contract Value are required.');
-      const id = `PR-${String(state.projects.length + 1).padStart(7, '0')}`;
       const vertical = val('vertical');
-      state.projects.unshift({
-        id, name: val('name'), client: val('client'), vertical,
-        kind: vertical === 'Building Construction' ? 'project' : 'direct',
-        location: val('location') || 'Shariatpur', budget: num('budget'),
-        start: todayISO, end: '', authPerson: val('authPerson') || 'Engr. Arif', authPhone: val('authPhone') || '—', active: true
-      });
-      logAudit('CREATE', id, `Created ${vertical} project "${val('name')}" (${fmtBDT(num('budget'))})`);
-      showToast(`Project ${id} created.`);
+      if (activeEditId) {
+        const p = getProject(activeEditId);
+        Object.assign(p, {
+          name: val('name'), client: val('client'), vertical,
+          kind: vertical === 'Building Construction' ? 'project' : 'direct',
+          location: val('location') || p.location, budget: num('budget'),
+          authPerson: val('authPerson') || p.authPerson, authPhone: val('authPhone') || p.authPhone,
+          active: fd.get('active') === 'on'
+        });
+        logAudit('UPDATE', p.id, `Updated project "${p.name}" (${fmtBDT(p.budget)})`);
+        showToast(`Project ${p.id} updated.`);
+      } else {
+        const id = `PR-${String(state.projects.length + 1).padStart(7, '0')}`;
+        state.projects.unshift({
+          id, name: val('name'), client: val('client'), vertical,
+          kind: vertical === 'Building Construction' ? 'project' : 'direct',
+          location: val('location') || 'Shariatpur', budget: num('budget'),
+          start: todayISO, end: '', authPerson: val('authPerson') || 'Engr. Arif', authPhone: val('authPhone') || '—', active: true
+        });
+        logAudit('CREATE', id, `Created ${vertical} project "${val('name')}" (${fmtBDT(num('budget'))})`);
+        showToast(`Project ${id} created.`);
+      }
     } else if (activeFormKind === 'clientPayment') {
       if (num('amount') <= 0) return showFormError('Enter a positive payment amount.');
-      const id = `MR-2026-${String(state.clientPayments.length + 1).padStart(3, '0')}`;
-      state.clientPayments.unshift({
-        id, projectId: val('projectId'), date: val('date'), amount: num('amount'),
-        type: val('type'), method: val('method'), signatory: val('signatory'), note: val('note') || 'Installment receipt'
-      });
-      logAudit('CREATE', id, `Recorded client payment ${fmtBDT(num('amount'))} for ${val('projectId')}`);
-      showToast(`Payment ${id} recorded — A4 Receipt ready.`);
+      if (activeEditId) {
+        const c = state.clientPayments.find((x) => x.id === activeEditId);
+        Object.assign(c, { projectId: val('projectId'), date: val('date'), amount: num('amount'), type: val('type'), method: val('method'), signatory: val('signatory'), note: val('note') });
+        logAudit('UPDATE', c.id, `Updated client payment ${c.id} (${fmtBDT(c.amount)})`);
+        showToast(`Payment ${c.id} updated.`);
+      } else {
+        const id = `${state.settings.receiptPrefix}${String(state.clientPayments.length + 1).padStart(3, '0')}`;
+        state.clientPayments.unshift({
+          id, projectId: val('projectId'), date: val('date'), amount: num('amount'),
+          type: val('type'), method: val('method'), signatory: val('signatory'), note: val('note') || 'Installment receipt'
+        });
+        logAudit('CREATE', id, `Recorded client payment ${fmtBDT(num('amount'))} for ${val('projectId')}`);
+        showToast(`Payment ${id} recorded — A4 Receipt ready.`);
+      }
     } else if (activeFormKind === 'purchase') {
       const items = [...document.querySelectorAll('#lineItemsBody tr')].map((r) => ({
         materialId: r.querySelector('.li-mat').value, qty: Number(r.querySelector('.li-qty').value) || 0, rate: Number(r.querySelector('.li-rate').value) || 0
       })).filter((it) => it.qty > 0 && it.rate > 0);
       if (!items.length) return showFormError('Add at least one valid material item.');
-      const id = `PUR-2026-12-${String(state.purchases.length + 1).padStart(6, '0')}`;
       const catRaw = val('category').replace('|||', ' → ');
-      state.purchases.unshift({ id, date: val('date'), supplierId: val('supplierId'), projectId: val('projectId'), category: catRaw, notes: '', items });
-      logAudit('CREATE', id, `Recorded purchase ${id} (${items.length} items)`);
-      showToast(`Purchase ${id} saved & stock updated.`);
+      if (activeEditId) {
+        const p = state.purchases.find((x) => x.id === activeEditId);
+        if (state.settings.enforceDeleteBlocker) {
+          const stockMap = Object.fromEntries(computeStockRows().map((r) => [r.id, r]));
+          for (const oldIt of p.items) {
+            const newQty = items.filter((i) => i.materialId === oldIt.materialId).reduce((s, i) => s + i.qty, 0);
+            const cur = stockMap[oldIt.materialId];
+            if (cur && (cur.boughtQty - oldIt.qty + newQty) < cur.soldQty) {
+              return showFormError(`Stock Guard Blocked Edit: Reducing ${getMaterial(oldIt.materialId)?.name} would push stock below already-sold quantity.`);
+            }
+          }
+        }
+        Object.assign(p, { date: val('date'), supplierId: val('supplierId'), projectId: val('projectId'), category: catRaw, items });
+        logAudit('UPDATE', p.id, `Updated purchase ${p.id} (${items.length} items)`);
+        showToast(`Purchase ${p.id} updated.`);
+      } else {
+        const id = `PUR-2026-12-${String(state.purchases.length + 1).padStart(6, '0')}`;
+        state.purchases.unshift({ id, date: val('date'), supplierId: val('supplierId'), projectId: val('projectId'), category: catRaw, notes: '', items });
+        logAudit('CREATE', id, `Recorded purchase ${id} (${items.length} items)`);
+        showToast(`Purchase ${id} saved & stock updated.`);
+      }
     } else if (activeFormKind === 'sale') {
       const cat = SALE_CATEGORIES.find((c) => c.id === val('categoryId'));
       const stockMap = Object.fromEntries(computeStockRows().map((r) => [r.id, r]));
@@ -2617,94 +3014,170 @@
         materialId: r.querySelector('.li-mat').value, qty: Number(r.querySelector('.li-qty').value) || 0, rate: Number(r.querySelector('.li-rate').value) || 0
       })).filter((it) => it.qty > 0 && it.rate > 0);
       if (!items.length) return showFormError('Add at least one item.');
+      const existing = activeEditId ? state.sales.find((x) => x.id === activeEditId) : null;
       if (cat?.tracksStock && state.settings.enforceTracksStock) {
         for (const it of items) {
-          const avail = stockMap[it.materialId]?.inStock || 0;
+          const prevQty = existing ? existing.items.filter((x) => x.materialId === it.materialId).reduce((s, x) => s + x.qty, 0) : 0;
+          const avail = (stockMap[it.materialId]?.inStock || 0) + prevQty;
           if (it.qty > avail) {
             logAudit('BLOCKED', 'SALE', `Blocked oversell of ${getMaterial(it.materialId)?.name} (requested ${it.qty}, avail ${avail})`);
-            return showFormError(`Stock Guard Blocked Sale: Only ${avail} ${getMaterial(it.materialId)?.unit} of ${getMaterial(it.materialId)?.name} available in Warehouse.`);
+            return showFormError(`Stock Guard Blocked Sale: Only ${avail} ${getMaterial(it.materialId)?.unit} of ${getMaterial(it.materialId)?.name} available.`);
           }
         }
       }
-      const id = `SAL-2026-${String(state.sales.length + 1).padStart(3, '0')}`;
-      const initPay = num('initPay');
-      state.sales.unshift({
-        id, date: val('date'), customerId: val('customerId'), categoryId: val('categoryId'), discount: num('discount'), notes: '',
-        items, payments: initPay > 0 ? [{ date: val('date'), amount: initPay, method: val('method') }] : []
-      });
-      logAudit('CREATE', id, `Recorded material sale ${id} (${fmtBDT(saleNet(state.sales[0]))})`);
-      showToast(`Sale ${id} recorded & warehouse stock deducted.`);
+      if (existing) {
+        Object.assign(existing, { date: val('date'), customerId: val('customerId'), categoryId: val('categoryId'), discount: num('discount'), items });
+        logAudit('UPDATE', existing.id, `Updated sale ${existing.id} (${fmtBDT(saleNet(existing))})`);
+        showToast(`Sale ${existing.id} updated.`);
+      } else {
+        const id = `SAL-2026-${String(state.sales.length + 1).padStart(3, '0')}`;
+        const initPay = num('initPay');
+        state.sales.unshift({
+          id, date: val('date'), customerId: val('customerId'), categoryId: val('categoryId'), discount: num('discount'), notes: '',
+          items, payments: initPay > 0 ? [{ date: val('date'), amount: initPay, method: val('method') }] : []
+        });
+        logAudit('CREATE', id, `Recorded material sale ${id} (${fmtBDT(saleNet(state.sales[0]))})`);
+        showToast(`Sale ${id} recorded & warehouse stock deducted.`);
+      }
     } else if (activeFormKind === 'supplierPayment') {
       if (num('amount') <= 0) return showFormError('Enter a positive payment amount.');
-      const id = `SP-${String(state.supplierPayments.length + 1).padStart(2, '0')}`;
-      state.supplierPayments.unshift({ id, supplierId: val('supplierId'), purchaseId: val('purchaseId'), date: val('date'), amount: num('amount'), method: val('method'), note: val('note') });
-      logAudit('CREATE', id, `Paid ${fmtBDT(num('amount'))} to ${getSupplier(val('supplierId'))?.name}`);
-      showToast(`Supplier payment ${id} saved.`);
+      if (activeEditId) {
+        const sp = state.supplierPayments.find((x) => x.id === activeEditId);
+        Object.assign(sp, { supplierId: val('supplierId'), purchaseId: val('purchaseId'), date: val('date'), amount: num('amount'), method: val('method'), note: val('note') });
+        logAudit('UPDATE', sp.id, `Updated supplier payment ${sp.id} (${fmtBDT(sp.amount)})`);
+        showToast(`Supplier payment ${sp.id} updated.`);
+      } else {
+        const id = `SP-${String(state.supplierPayments.length + 1).padStart(2, '0')}`;
+        state.supplierPayments.unshift({ id, supplierId: val('supplierId'), purchaseId: val('purchaseId'), date: val('date'), amount: num('amount'), method: val('method'), note: val('note') });
+        logAudit('CREATE', id, `Paid ${fmtBDT(num('amount'))} to ${getSupplier(val('supplierId'))?.name}`);
+        showToast(`Supplier payment ${id} saved.`);
+      }
     } else if (activeFormKind === 'projectExpense') {
       if (num('amount') <= 0 || !val('desc')) return showFormError('Description and positive amount are required.');
       const [parent, child] = val('catPair').split('|||');
-      const id = `PE-${String(state.projectExpenses.length + 1).padStart(2, '0')}`;
-      state.projectExpenses.unshift({ id, projectId: val('projectId'), date: val('date'), parent, child, desc: val('desc'), paidTo: val('paidTo') || 'Site Cash', method: val('method'), amount: num('amount') });
-      logAudit('CREATE', id, `Logged ${parent} → ${child} (${fmtBDT(num('amount'))}) on ${val('projectId')}`);
-      showToast(`Expense ${id} logged under ${parent} → ${child}.`);
+      if (activeEditId) {
+        const ex = state.projectExpenses.find((x) => x.id === activeEditId);
+        Object.assign(ex, { projectId: val('projectId'), date: val('date'), parent, child, desc: val('desc'), paidTo: val('paidTo') || 'Site Cash', method: val('method'), amount: num('amount') });
+        logAudit('UPDATE', ex.id, `Updated expense ${ex.id} (${parent} → ${child}, ${fmtBDT(ex.amount)})`);
+        showToast(`Expense ${ex.id} updated.`);
+      } else {
+        const id = `PE-${String(state.projectExpenses.length + 1).padStart(2, '0')}`;
+        state.projectExpenses.unshift({ id, projectId: val('projectId'), date: val('date'), parent, child, desc: val('desc'), paidTo: val('paidTo') || 'Site Cash', method: val('method'), amount: num('amount') });
+        logAudit('CREATE', id, `Logged ${parent} → ${child} (${fmtBDT(num('amount'))}) on ${val('projectId')}`);
+        showToast(`Expense ${id} logged under ${parent} → ${child}.`);
+      }
     } else if (activeFormKind === 'officeExpense') {
       if (num('amount') <= 0 || !val('desc')) return showFormError('Description and positive amount are required.');
-      const id = `OE-${String(state.officeExpenses.length + 1).padStart(2, '0')}`;
-      state.officeExpenses.unshift({ id, office: val('office'), category: val('category'), date: val('date'), desc: val('desc'), amount: num('amount'), method: val('method'), salaryPaymentId: null });
-      logAudit('CREATE', id, `Logged ${val('office')} ${val('category')} (${fmtBDT(num('amount'))})`);
-      showToast(`Office expense ${id} recorded.`);
+      if (activeEditId) {
+        const oe = state.officeExpenses.find((x) => x.id === activeEditId);
+        Object.assign(oe, { office: val('office'), category: val('category'), date: val('date'), desc: val('desc'), amount: num('amount'), method: val('method') });
+        logAudit('UPDATE', oe.id, `Updated office expense ${oe.id} (${fmtBDT(oe.amount)})`);
+        showToast(`Office expense ${oe.id} updated.`);
+      } else {
+        const id = `OE-${String(state.officeExpenses.length + 1).padStart(2, '0')}`;
+        state.officeExpenses.unshift({ id, office: val('office'), category: val('category'), date: val('date'), desc: val('desc'), amount: num('amount'), method: val('method'), salaryPaymentId: null });
+        logAudit('CREATE', id, `Logged ${val('office')} ${val('category')} (${fmtBDT(num('amount'))})`);
+        showToast(`Office expense ${id} recorded.`);
+      }
     } else if (activeFormKind === 'employee') {
       if (!val('name') || num('salary') <= 0) return showFormError('Employee name and positive monthly salary are required.');
-      const id = `EMP-${String(state.employees.length + 1).padStart(2, '0')}`;
       const isOff = val('assignType') === 'office';
-      state.employees.push({
-        id, name: val('name'), designation: val('designation') || 'Staff', phone: val('phone') || '—',
-        assignType: val('assignType'), office: isOff ? val('assignTarget') : '', projectId: isOff ? '' : val('assignTarget'),
-        joining: val('joining'), salary: num('salary'), active: true, earned: num('salary'), absenceDed: 0, adjDed: 0, bonus: 0
-      });
-      logAudit('CREATE', id, `Added employee ${val('name')} (${isOff ? val('assignTarget') : val('assignTarget')})`);
-      showToast(`Employee ${val('name')} added.`);
+      if (activeEditId) {
+        const emp = getEmp(activeEditId);
+        Object.assign(emp, {
+          name: val('name'), designation: val('designation') || emp.designation, phone: val('phone') || emp.phone,
+          assignType: val('assignType'), office: isOff ? val('assignTarget') : '', projectId: isOff ? '' : val('assignTarget'),
+          joining: val('joining'), salary: num('salary')
+        });
+        logAudit('UPDATE', emp.id, `Updated employee ${emp.name}`);
+        showToast(`Employee ${emp.name} updated.`);
+      } else {
+        const id = `EMP-${String(state.employees.length + 1).padStart(2, '0')}`;
+        state.employees.push({
+          id, name: val('name'), designation: val('designation') || 'Staff', phone: val('phone') || '—',
+          assignType: val('assignType'), office: isOff ? val('assignTarget') : '', projectId: isOff ? '' : val('assignTarget'),
+          joining: val('joining'), salary: num('salary'), active: true, earned: num('salary'), absenceDed: 0, adjDed: 0, bonus: 0
+        });
+        logAudit('CREATE', id, `Added employee ${val('name')}`);
+        showToast(`Employee ${val('name')} added.`);
+      }
     } else if (activeFormKind === 'salaryPayment') {
       if (num('amount') <= 0) return showFormError('Enter a positive payment amount.');
       const emp = getEmp(val('empId'));
-      const spId = `SALP-${String(state.salaryPayments.length + 1).padStart(2, '0')}`;
-      const oeId = `OE-${String(state.officeExpenses.length + 1).padStart(2, '0')}`;
       const isAdv = val('isAdvance') === '1';
-      state.salaryPayments.unshift({ id: spId, empId: emp.id, date: val('date'), amount: num('amount'), isAdvance: isAdv, method: val('method'), projectId: emp.projectId || '', officeExpenseId: oeId, note: val('note') });
-      state.officeExpenses.unshift({
-        id: oeId, office: emp.office || 'Shariatpur Office', category: 'Staff Salary', date: val('date'),
-        desc: `${isAdv ? 'Advance' : 'Salary'} — ${emp.name}${emp.projectId ? ` (Project: ${emp.projectId})` : ' (Synced)'}`,
-        amount: num('amount'), method: val('method'), salaryPaymentId: spId
-      });
-      logAudit('SYNC', `${spId} → ${oeId}`, `Paid ${fmtBDT(num('amount'))} to ${emp.name} & auto-synced locked OfficeExpense`);
-      showToast(`Salary ${spId} paid & 1:1 synced to ${oeId} (no double-counting).`);
+      if (activeEditId) {
+        const sp = state.salaryPayments.find((x) => x.id === activeEditId);
+        Object.assign(sp, { date: val('date'), amount: num('amount'), isAdvance: isAdv, method: val('method'), note: val('note') });
+        const linkedOe = state.officeExpenses.find((o) => o.id === sp.officeExpenseId);
+        if (linkedOe) Object.assign(linkedOe, { date: sp.date, amount: sp.amount, method: sp.method, desc: `${isAdv ? 'Advance' : 'Salary'} — ${emp.name} (Synced)` });
+        logAudit('SYNC', `${sp.id} → ${sp.officeExpenseId}`, `Updated salary payment & synced OfficeExpense (${fmtBDT(sp.amount)})`);
+        showToast(`Salary ${sp.id} & linked ${sp.officeExpenseId} updated.`);
+      } else {
+        const spId = `SALP-${String(state.salaryPayments.length + 1).padStart(2, '0')}`;
+        const oeId = `OE-${String(state.officeExpenses.length + 1).padStart(2, '0')}`;
+        state.salaryPayments.unshift({ id: spId, empId: emp.id, date: val('date'), amount: num('amount'), isAdvance: isAdv, method: val('method'), projectId: emp.projectId || '', officeExpenseId: oeId, note: val('note') });
+        state.officeExpenses.unshift({
+          id: oeId, office: emp.office || 'Shariatpur Office', category: 'Staff Salary', date: val('date'),
+          desc: `${isAdv ? 'Advance' : 'Salary'} — ${emp.name}${emp.projectId ? ` (Project: ${emp.projectId})` : ' (Synced)'}`,
+          amount: num('amount'), method: val('method'), salaryPaymentId: spId
+        });
+        logAudit('SYNC', `${spId} → ${oeId}`, `Paid ${fmtBDT(num('amount'))} to ${emp.name} & auto-synced locked OfficeExpense`);
+        showToast(`Salary ${spId} paid & 1:1 synced to ${oeId}.`);
+      }
     } else if (activeFormKind === 'absence') {
       const emp = getEmp(val('empId'));
       const half = fd.get('halfDay') === 'on';
       const unpaid = fd.get('unpaid') === 'on';
       const d1 = new Date(val('start')), d2 = new Date(val('end') || val('start'));
       const days = half ? 0.5 : Math.max(1, Math.round((d2 - d1) / 86400000) + 1);
-      state.absences.unshift({ id: `ABS-${state.absences.length + 1}`, empId: emp.id, start: val('start'), end: val('end') || val('start'), halfDay: half, days, unpaid, reason: val('reason') || 'Leave' });
-      if (unpaid) emp.absenceDed += Math.round((emp.salary / 30) * days);
-      logAudit('CREATE', emp.id, `Logged ${days}d ${unpaid ? 'unpaid' : 'paid'} absence for ${emp.name}`);
-      showToast(`Absence logged (${days} days).`);
+      if (activeEditId) {
+        const ab = state.absences.find((x) => x.id === activeEditId);
+        const oldEmp = getEmp(ab.empId);
+        if (ab.unpaid && oldEmp) oldEmp.absenceDed = Math.max(0, oldEmp.absenceDed - Math.round((oldEmp.salary / 30) * ab.days));
+        Object.assign(ab, { empId: emp.id, start: val('start'), end: val('end') || val('start'), halfDay: half, days, unpaid, reason: val('reason') || 'Leave' });
+        if (unpaid) emp.absenceDed += Math.round((emp.salary / 30) * days);
+        logAudit('UPDATE', ab.id, `Updated absence (${days}d) for ${emp.name}`);
+        showToast(`Absence ${ab.id} updated.`);
+      } else {
+        state.absences.unshift({ id: `ABS-${state.absences.length + 1}`, empId: emp.id, start: val('start'), end: val('end') || val('start'), halfDay: half, days, unpaid, reason: val('reason') || 'Leave' });
+        if (unpaid) emp.absenceDed += Math.round((emp.salary / 30) * days);
+        logAudit('CREATE', emp.id, `Logged ${days}d ${unpaid ? 'unpaid' : 'paid'} absence for ${emp.name}`);
+        showToast(`Absence logged (${days} days).`);
+      }
     } else if (activeFormKind === 'adjustment') {
       const emp = getEmp(val('empId'));
       const isDed = val('isDeduction') === '1';
       const amt = num('amount');
       if (amt <= 0 || !val('type')) return showFormError('Title and positive amount required.');
-      state.adjustments.unshift({ id: `ADJ-${state.adjustments.length + 1}`, empId: emp.id, date: val('date'), type: val('type'), isDeduction: isDed, kind: 'amount', amount: amt, note: val('note') });
-      if (isDed) emp.adjDed += amt; else emp.bonus += amt;
-      logAudit('CREATE', emp.id, `Added ${val('type')} (${isDed ? '-' : '+'}${fmtBDT(amt)}) for ${emp.name}`);
-      showToast(`Adjustment recorded for ${emp.name}.`);
+      if (activeEditId) {
+        const adj = state.adjustments.find((x) => x.id === activeEditId);
+        const oldEmp = getEmp(adj.empId);
+        if (oldEmp) { if (adj.isDeduction) oldEmp.adjDed = Math.max(0, oldEmp.adjDed - adj.amount); else oldEmp.bonus = Math.max(0, oldEmp.bonus - adj.amount); }
+        Object.assign(adj, { empId: emp.id, date: val('date'), type: val('type'), isDeduction: isDed, amount: amt, note: val('note') });
+        if (isDed) emp.adjDed += amt; else emp.bonus += amt;
+        logAudit('UPDATE', adj.id, `Updated adjustment "${adj.type}" for ${emp.name}`);
+        showToast(`Adjustment ${adj.id} updated.`);
+      } else {
+        state.adjustments.unshift({ id: `ADJ-${state.adjustments.length + 1}`, empId: emp.id, date: val('date'), type: val('type'), isDeduction: isDed, kind: 'amount', amount: amt, note: val('note') });
+        if (isDed) emp.adjDed += amt; else emp.bonus += amt;
+        logAudit('CREATE', emp.id, `Added ${val('type')} (${isDed ? '-' : '+'}${fmtBDT(amt)}) for ${emp.name}`);
+        showToast(`Adjustment recorded for ${emp.name}.`);
+      }
     } else if (activeFormKind === 'party') {
       if (!val('name')) return showFormError('Name is required.');
       const isSup = state.partyTab === 'suppliers';
       const arr = isSup ? state.suppliers : state.customers;
-      const id = `${isSup ? 'SUP' : 'CUS'}-${String(arr.length + 1).padStart(2, '0')}`;
-      arr.push({ id, name: val('name'), category: val('category') || 'General', phone: val('phone') || '—', email: '', address: val('address') || 'Shariatpur' });
-      logAudit('CREATE', id, `Added ${isSup ? 'supplier' : 'customer'} ${val('name')}`);
-      showToast(`${val('name')} added.`);
+      if (activeEditId) {
+        const rec = arr.find((x) => x.id === activeEditId);
+        Object.assign(rec, { name: val('name'), category: val('category') || rec.category, phone: val('phone') || rec.phone, address: val('address') || rec.address });
+        logAudit('UPDATE', rec.id, `Updated ${isSup ? 'supplier' : 'customer'} ${rec.name}`);
+        showToast(`${rec.name} updated.`);
+      } else {
+        const id = `${isSup ? 'SUP' : 'CUS'}-${String(arr.length + 1).padStart(2, '0')}`;
+        arr.push({ id, name: val('name'), category: val('category') || 'General', phone: val('phone') || '—', email: '', address: val('address') || 'Shariatpur' });
+        logAudit('CREATE', id, `Added ${isSup ? 'supplier' : 'customer'} ${val('name')}`);
+        showToast(`${val('name')} added.`);
+      }
     } else if (activeFormKind === 'user') {
       if (!val('name') || !val('email')) return showFormError('Full name and valid login email are required.');
       const editId = val('editUserId');
@@ -2955,6 +3428,84 @@
     const ptyTab = e.target.closest('[data-party-tab]');
     if (ptyTab) { state.partyTab = ptyTab.dataset.partyTab; renderParties(); return; }
 
+    const pageBtn = e.target.closest('[data-page-key]');
+    if (pageBtn) {
+      state.page[pageBtn.dataset.pageKey] = Number(pageBtn.dataset.pageNum) || 1;
+      renderCurrentView();
+      return;
+    }
+
+    const editRec = e.target.closest('[data-edit-rec]');
+    if (editRec) {
+      const [kind, id] = editRec.dataset.editRec.split(':');
+      const modMap = { project: 'projects', clientPayment: 'projects', purchase: 'procurement', supplierPayment: 'procurement', sale: 'sales', projectExpense: 'expenses', officeExpense: 'expenses', employee: 'hr', salaryPayment: 'hr', absence: 'hr', adjustment: 'hr', party: state.partyTab === 'suppliers' ? 'procurement' : 'sales' };
+      if (!guardPerm(modMap[kind] || 'overview', 'edit', `edit ${kind} ${id}`)) return;
+      openFormModal(kind, { editId: id });
+      return;
+    }
+
+    const delRec = e.target.closest('[data-del-rec]');
+    if (delRec) {
+      const [kind, id] = delRec.dataset.delRec.split(':');
+      const modMap = { project: 'projects', clientPayment: 'projects', purchase: 'procurement', supplierPayment: 'procurement', sale: 'sales', projectExpense: 'expenses', officeExpense: 'expenses', employee: 'hr', salaryPayment: 'hr', absence: 'hr', adjustment: 'hr', party: state.partyTab === 'suppliers' ? 'procurement' : 'sales', user: 'users', role: 'users' };
+      if (!guardPerm(modMap[kind] || 'users', 'delete', `delete ${kind} ${id}`)) return;
+
+      if (kind === 'project') {
+        const hasRefs = state.clientPayments.some((c) => c.projectId === id) || state.projectExpenses.some((x) => x.projectId === id) || state.purchases.some((x) => x.projectId === id);
+        if (hasRefs) { logAudit('BLOCKED', id, 'Delete blocked: project has linked payments/expenses/purchases'); return showToast(`Protected Delete Blocked: ${id} has financial records. Edit and mark it Closed instead.`, 'err'); }
+        confirmDelete({ title: `Delete Project ${id}?`, message: 'This removes the project permanently.', onConfirm: () => { state.projects = state.projects.filter((x) => x.id !== id); logAudit('DELETE', id, `Deleted project ${id}`); showToast(`Project ${id} deleted.`, 'warn'); renderCurrentView(); } });
+      } else if (kind === 'clientPayment') {
+        confirmDelete({ title: `Delete Receipt ${id}?`, message: 'This will remove the client payment and reduce cumulative received total.', onConfirm: () => { state.clientPayments = state.clientPayments.filter((x) => x.id !== id); logAudit('DELETE', id, `Deleted client payment ${id}`); showToast(`Receipt ${id} deleted.`, 'warn'); renderCurrentView(); } });
+      } else if (kind === 'purchase') {
+        const pur = state.purchases.find((p) => p.id === id);
+        const stockRows = Object.fromEntries(computeStockRows().map((r) => [r.id, r]));
+        const blocker = state.settings.enforceDeleteBlocker ? pur.items.find((it) => (stockRows[it.materialId].boughtQty - it.qty) < stockRows[it.materialId].soldQty) : null;
+        if (blocker) {
+          const m = getMaterial(blocker.materialId);
+          logAudit('BLOCKED', id, `Delete blocked: removing ${m.name} would cause negative stock`);
+          return showToast(`Atomic Delete Blocked: Removing ${id} would push ${m.name} below already-sold stock.`, 'err');
+        }
+        confirmDelete({ title: `Delete Purchase ${id}?`, message: 'Removes this purchase invoice and deducts its items from Warehouse stock.', onConfirm: () => { state.purchases = state.purchases.filter((p) => p.id !== id); logAudit('DELETE', id, `Deleted purchase invoice ${id}`); showToast(`Purchase ${id} deleted.`, 'warn'); renderCurrentView(); } });
+      } else if (kind === 'supplierPayment') {
+        confirmDelete({ title: `Delete Supplier Payment ${id}?`, message: 'Removes this disbursement record and increases vendor payable.', onConfirm: () => { state.supplierPayments = state.supplierPayments.filter((x) => x.id !== id); logAudit('DELETE', id, `Deleted supplier payment ${id}`); showToast(`Supplier payment ${id} deleted.`, 'warn'); renderCurrentView(); } });
+      } else if (kind === 'sale') {
+        confirmDelete({ title: `Delete Sale ${id}?`, message: 'Removes this material sale and restores sold quantities back to Warehouse stock.', onConfirm: () => { state.sales = state.sales.filter((x) => x.id !== id); logAudit('DELETE', id, `Deleted sale ${id} & restored stock`); showToast(`Sale ${id} deleted & stock restored.`, 'warn'); renderCurrentView(); } });
+      } else if (kind === 'projectExpense') {
+        confirmDelete({ title: `Delete Site Expense ${id}?`, message: 'Removes this expense/labor voucher from project cost.', onConfirm: () => { state.projectExpenses = state.projectExpenses.filter((x) => x.id !== id); logAudit('DELETE', id, `Deleted project expense ${id}`); showToast(`Expense ${id} deleted.`, 'warn'); renderCurrentView(); } });
+      } else if (kind === 'officeExpense') {
+        const oe = state.officeExpenses.find((x) => x.id === id);
+        if (oe?.salaryPaymentId) return showToast(`Locked: Delete ${oe.salaryPaymentId} via HR → Salary Payments instead.`, 'err');
+        confirmDelete({ title: `Delete Office Expense ${id}?`, message: `Removes "${oe?.desc}" from ${oe?.office}.`, onConfirm: () => { state.officeExpenses = state.officeExpenses.filter((x) => x.id !== id); logAudit('DELETE', id, `Deleted office expense ${id}`); showToast(`Office expense ${id} deleted.`, 'warn'); renderCurrentView(); } });
+      } else if (kind === 'employee') {
+        if (state.salaryPayments.some((sp) => sp.empId === id)) return showToast(`Protected Delete Blocked: Employee ${id} has salary payment history.`, 'err');
+        confirmDelete({ title: `Delete Employee ${id}?`, message: 'Removes this staff record permanently.', onConfirm: () => { state.employees = state.employees.filter((x) => x.id !== id); logAudit('DELETE', id, `Deleted employee ${id}`); showToast(`Employee ${id} deleted.`, 'warn'); renderCurrentView(); } });
+      } else if (kind === 'salaryPayment') {
+        const sp = state.salaryPayments.find((x) => x.id === id);
+        confirmDelete({ title: `Delete Salary Payment ${id}?`, message: `Atomically deletes ${id} AND its 1:1 synced Office Expense (${sp?.officeExpenseId}) to preserve cashflow integrity.`, onConfirm: () => { state.salaryPayments = state.salaryPayments.filter((x) => x.id !== id); state.officeExpenses = state.officeExpenses.filter((o) => o.id !== sp?.officeExpenseId); logAudit('DELETE', `${id} + ${sp?.officeExpenseId}`, 'Deleted salary payment & linked OfficeExpense'); showToast(`Deleted ${id} & synced ${sp?.officeExpenseId}.`, 'warn'); renderCurrentView(); } });
+      } else if (kind === 'absence') {
+        const ab = state.absences.find((x) => x.id === id);
+        confirmDelete({ title: `Delete Absence ${id}?`, message: 'Removes this absence and restores any unpaid salary deduction.', onConfirm: () => { const emp = getEmp(ab?.empId); if (ab?.unpaid && emp) emp.absenceDed = Math.max(0, emp.absenceDed - Math.round((emp.salary / 30) * ab.days)); state.absences = state.absences.filter((x) => x.id !== id); logAudit('DELETE', id, `Deleted absence ${id}`); showToast(`Absence ${id} deleted.`, 'warn'); renderCurrentView(); } });
+      } else if (kind === 'adjustment') {
+        const adj = state.adjustments.find((x) => x.id === id);
+        confirmDelete({ title: `Delete Adjustment ${id}?`, message: `Reverses ${adj?.isDeduction ? 'deduction' : 'bonus'} (${fmtBDT(adj?.amount || 0)}) on employee ledger.`, onConfirm: () => { const emp = getEmp(adj?.empId); if (emp && adj) { if (adj.isDeduction) emp.adjDed = Math.max(0, emp.adjDed - adj.amount); else emp.bonus = Math.max(0, emp.bonus - adj.amount); } state.adjustments = state.adjustments.filter((x) => x.id !== id); logAudit('DELETE', id, `Deleted adjustment ${id}`); showToast(`Adjustment ${id} deleted.`, 'warn'); renderCurrentView(); } });
+      } else if (kind === 'party') {
+        const isSup = state.partyTab === 'suppliers';
+        const hasRefs = isSup ? state.purchases.some((p) => p.supplierId === id) : state.sales.some((s) => s.customerId === id);
+        if (hasRefs) return showToast(`Protected Delete Blocked: ${id} has linked ${isSup ? 'purchases' : 'sales'}.`, 'err');
+        confirmDelete({ title: `Delete ${isSup ? 'Supplier' : 'Customer'} ${id}?`, message: 'Removes this party record permanently.', onConfirm: () => { if (isSup) state.suppliers = state.suppliers.filter((x) => x.id !== id); else state.customers = state.customers.filter((x) => x.id !== id); logAudit('DELETE', id, `Deleted ${isSup ? 'supplier' : 'customer'} ${id}`); showToast(`${id} deleted.`, 'warn'); renderCurrentView(); } });
+      } else if (kind === 'user') {
+        const u = state.users.find((x) => x.id === id);
+        if (id === state.currentUserId) return showToast('You cannot delete your own active account.', 'err');
+        confirmDelete({ title: `Delete User "${u?.name}"?`, message: 'Revokes all sessions permanently. Past audit logs remain intact.', onConfirm: () => { state.users = state.users.filter((x) => x.id !== id); logAudit('SECURITY', id, `Admin deleted user ${u?.name}`); showToast(`User ${u?.name} deleted.`, 'warn'); renderCurrentView(); } });
+      } else if (kind === 'role') {
+        const r = getRole(id);
+        if (r?.system) return showToast('Built-in system roles cannot be deleted.', 'err');
+        if (state.users.some((u) => u.roleId === id)) return showToast(`Cannot delete "${r?.name}" while users are assigned to it.`, 'err');
+        confirmDelete({ title: `Delete Custom Role "${r?.name}"?`, message: 'Removes this custom role and its permission matrix.', onConfirm: () => { state.roles = state.roles.filter((x) => x.id !== id); state.selectedRoleId = 'role_accountant'; logAudit('DELETE', r?.slug || id, `Deleted custom role ${r?.name}`); showToast(`Role "${r?.name}" deleted.`, 'warn'); renderCurrentView(); } });
+      }
+      return;
+    }
+
     const delPur = e.target.closest('[data-del-purchase]');
     if (delPur) {
       const pid = delPur.dataset.delPurchase;
@@ -3006,12 +3557,29 @@
       } else if (kind === 'export-project-expenses') {
         downloadCSV('sddl-project-expenses.csv', ['Date', 'Project', 'WorkHead', 'SubCategory', 'Description', 'PaidTo', 'Amount'],
           state.projectExpenses.map((e) => [e.date, e.projectId, e.parent, e.child, e.desc, e.paidTo, e.amount]));
+      } else if (kind === 'export-supplier-payments') {
+        downloadCSV('sddl-supplier-payments.csv', ['Date', 'Supplier', 'Purchase', 'Method', 'Amount', 'Note'],
+          state.supplierPayments.map((sp) => [sp.date, getSupplier(sp.supplierId)?.name, sp.purchaseId, sp.method, sp.amount, sp.note]));
+      } else if (kind === 'export-office-expenses') {
+        downloadCSV('sddl-office-expenses.csv', ['Date', 'Branch', 'Category', 'Description', 'Method', 'Amount', 'SyncedHR'],
+          state.officeExpenses.map((o) => [o.date, o.office, o.category, o.desc, o.method, o.amount, o.salaryPaymentId || 'No']));
+      } else if (kind === 'export-parties') {
+        const isSup = state.partyTab === 'suppliers';
+        const list = isSup ? state.suppliers : state.customers;
+        downloadCSV(`sddl-${state.partyTab}.csv`, ['ID', 'Name', 'Category', 'Phone', 'Address'], list.map((x) => [x.id, x.name, x.category, x.phone, x.address]));
       }
     }
   });
 
-  // Delegated permission matrix checkbox toggle
+  // Delegated permission matrix checkbox toggle & page size switcher
   document.addEventListener('change', (e) => {
+    const ps = e.target.closest('[data-page-size-select]');
+    if (ps) {
+      state.pageSize = Number(ps.value) || 5;
+      state.page = {};
+      renderCurrentView();
+      return;
+    }
     const cb = e.target.closest('[data-perm-role]');
     if (!cb) return;
     const role = getRole(cb.dataset.permRole);
@@ -3038,13 +3606,13 @@
   // Light-dismiss dialog fallback (Modern Web Guidance)
   if (!('closedBy' in HTMLDialogElement.prototype)) {
     const outside = (e, d) => { const r = d.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
-    for (const d of [formDialog, cmdDialog, receiptDialog]) {
+    for (const d of [formDialog, cmdDialog, receiptDialog, confirmDialog]) {
       let pressed = false;
       d.addEventListener('pointerdown', (e) => { pressed = outside(e, d); });
       d.addEventListener('pointerup', (e) => { if (pressed && outside(e, d)) d.close(); });
     }
   }
-  [formDialog, cmdDialog, receiptDialog].forEach((d) => d.addEventListener('close', () => { d.returnValue = ''; }));
+  [formDialog, cmdDialog, receiptDialog, confirmDialog].forEach((d) => d.addEventListener('close', () => { d.returnValue = ''; }));
 
   // Expose fuzzyScore for automated verification
   window.__sddlFuzzyScore = fuzzyScore;
