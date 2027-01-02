@@ -81,17 +81,24 @@
         if (!rawTokens.includes(token)) usedFuzzy = true;
         continue;
       }
-      // Best word edit distance
+      // Best word edit distance (prefix-aware so typos like "arigg" match "arif")
       const maxDist = token.length <= 3 ? 0 : token.length <= 5 ? 1 : 2;
       let bestDist = 99;
+      let effectiveMax = maxDist;
       for (const w of hayWords) {
         if (w.startsWith(token.slice(0, Math.max(2, token.length - 1))) && token.length >= 4) {
           bestDist = Math.min(bestDist, damerauLevenshtein(token, w.slice(0, Math.min(w.length, token.length + 1))));
         }
-        bestDist = Math.min(bestDist, damerauLevenshtein(token, w));
+        const dist = damerauLevenshtein(token, w);
+        if (token.length >= 5 && w.length >= 4 && token.slice(0, 3) === w.slice(0, 3) && dist <= 2) {
+          bestDist = Math.min(bestDist, dist);
+          effectiveMax = Math.max(effectiveMax, 2);
+        } else {
+          bestDist = Math.min(bestDist, dist);
+        }
         if (bestDist === 0) break;
       }
-      if (bestDist <= maxDist) {
+      if (bestDist <= effectiveMax) {
         usedFuzzy = true;
         totalScore += (30 - bestDist * 10);
       } else {
@@ -189,10 +196,10 @@
   const state = {
     activeView: 'overview',
     selectedProjectId: 'PR-0000001',
+    selectedClientId: 'CUS-04',
     selectedEmpId: 'EMP-01',
     currentUserId: 'USR-01',
     hrTab: 'employees',
-    partyTab: 'suppliers',
     usersTab: 'users',
     selectedRoleId: 'role_accountant',
     setupTab: 'general',
@@ -201,16 +208,19 @@
     pageSize: 5,
     filters: {
       overview: { period: 'all', vertical: 'all' },
+      clients: { q: '', category: 'all' },
+      suppliers: { q: '', category: 'all' },
       projects: { q: '', vertical: 'all', status: 'active' },
-      clientPayments: { q: '', projectId: 'all', type: 'all', method: 'all', from: '', to: '' },
+      pdRev: { q: '', type: 'all', method: 'all', from: '', to: '' },
+      pdExp: { q: '', head: 'all', source: 'all', from: '', to: '', mode: 'itemized' },
+      clientPayments: { q: '', clientId: 'all', projectId: 'all', type: 'all', method: 'all', from: '', to: '' },
       purchases: { q: '', projectId: 'all', supplierId: 'all', from: '', to: '' },
       stock: { q: '', showZero: false, lowOnly: false },
       supplierPayments: { q: '', supplierId: 'all', method: 'all', from: '', to: '' },
       sales: { q: '', customerId: 'all', status: 'all', from: '', to: '' },
       projectExpenses: { q: '', projectId: 'all', workHead: 'all', method: 'all', from: '', to: '' },
       officeExpenses: { q: '', office: 'all', category: 'all', from: '', to: '' },
-      hr: { q: '', assign: 'all', payQ: '', payType: 'all', absQ: '', absUnpaid: 'all', adjQ: '', adjDir: 'all' },
-      parties: { q: '', category: 'all' },
+      hr: { q: '', assign: 'all', payQ: '', payType: 'all', absQ: '', absUnpaid: 'all', adjQ: '', adjDir: 'all', revQ: '', revType: 'all' },
       users: { q: '', roleId: 'all', status: 'all' },
       audit: { q: '', action: 'all' }
     },
@@ -233,6 +243,7 @@
       projectPrefix: 'PR-',
       defaultSignatory: 'Md. Sahil Rahman',
       showDigitalLetterhead: true,
+      enableMaterialSales: false,
       enforceTracksStock: true,
       enforceDeleteBlocker: true,
       lowStockThreshold: 200,
@@ -321,11 +332,11 @@
     ],
 
     projects: [
-      { id: 'PR-0000001', name: 'Mr. X — 6-Story Residential Building', client: 'Mr. X', vertical: 'Building Construction', kind: 'project', location: 'Shariatpur Sadar', budget: 18500000, start: '2026-06-01', end: '2027-12-31', authPerson: 'Engr. Mahmudul', authPhone: '+880 1712-442190', active: true },
-      { id: 'PR-0000002', name: 'Rony — Architectural & Approval Design', client: 'Rony', vertical: 'Design', kind: 'direct', location: 'Madaripur Sadar', budget: 150000, start: '2026-11-01', end: '2027-01-15', authPerson: 'Ar. Nabila', authPhone: '+880 1714-552110', active: true },
-      { id: 'PR-0000003', name: 'Rony — Cast-in-Situ Piling Contract', client: 'Rony', vertical: 'Piling', kind: 'direct', location: 'Shariatpur', budget: 600000, start: '2026-11-18', end: '2026-12-28', authPerson: 'Engr. Mahmudul', authPhone: '+880 1712-442190', active: true },
-      { id: 'PR-0000004', name: 'Haque Residence Turnkey Interior', client: 'Mr. Haque', vertical: 'Interior', kind: 'direct', location: 'Madaripur', budget: 1000000, start: '2026-10-10', end: '2027-02-20', authPerson: 'Ar. Nabila', authPhone: '+880 1714-552110', active: true },
-      { id: 'PR-0000005', name: 'Dhanmondi 27 Terracotta Block', client: 'SDDL JV', vertical: 'Building Construction', kind: 'project', location: 'Dhanmondi, Dhaka', budget: 24000000, start: '2026-03-01', end: '2028-02-28', authPerson: 'Engr. Arif', authPhone: '+880 1711-004820', active: true }
+      { id: 'PR-0000001', name: 'Mr. X — 6-Story Residential Building', clientId: 'CUS-03', client: 'Mr. X', clientPhone: '+880 1711-223344', vertical: 'Building Construction', kind: 'project', location: 'Shariatpur Sadar', budget: 18500000, start: '2026-06-01', end: '2027-12-31', authorizedEmployeeId: 'EMP-02', authPerson: 'Engr. Mahmudul Hasan', authPhone: '+880 1712-442190', active: true },
+      { id: 'PR-0000002', name: 'Rony — Architectural & Approval Design', clientId: 'CUS-04', client: 'Mr. Rony', clientPhone: '+880 1712-991044', vertical: 'Design', kind: 'direct', location: 'Madaripur Sadar', budget: 150000, start: '2026-11-01', end: '2027-01-15', authorizedEmployeeId: 'EMP-05', authPerson: 'Ar. Nabila Karim', authPhone: '+880 1714-552110', active: true },
+      { id: 'PR-0000003', name: 'Rony — Cast-in-Situ Piling Contract', clientId: 'CUS-04', client: 'Mr. Rony', clientPhone: '+880 1712-991044', vertical: 'Piling', kind: 'direct', location: 'Shariatpur', budget: 600000, start: '2026-11-18', end: '2026-12-28', authorizedEmployeeId: 'EMP-02', authPerson: 'Engr. Mahmudul Hasan', authPhone: '+880 1712-442190', active: true },
+      { id: 'PR-0000004', name: 'Haque Residence Turnkey Interior', clientId: 'CUS-05', client: 'Mr. Haque', clientPhone: '+880 1817-662011', vertical: 'Interior', kind: 'direct', location: 'Madaripur', budget: 1000000, start: '2026-10-10', end: '2027-02-20', authorizedEmployeeId: 'EMP-05', authPerson: 'Ar. Nabila Karim', authPhone: '+880 1714-552110', active: true },
+      { id: 'PR-0000005', name: 'Dhanmondi 27 Terracotta Block', clientId: 'CUS-06', client: 'SDDL Joint Venture', clientPhone: '+880 1711-004820', vertical: 'Building Construction', kind: 'project', location: 'Dhanmondi, Dhaka', budget: 24000000, start: '2026-03-01', end: '2028-02-28', authorizedEmployeeId: 'EMP-01', authPerson: 'Engr. Arif Hossain', authPhone: '+880 1711-004820', active: true }
     ],
 
     clientPayments: [
@@ -339,15 +350,15 @@
     ],
 
     materials: [
-      { id: 'M1', name: 'Rod (BSRM 16mm)', unit: 'kg', workHead: 'Civil Work' },
-      { id: 'M2', name: 'Cement (Shah 50kg)', unit: 'bag', workHead: 'Civil Work' },
-      { id: 'M3', name: 'Stone Chips (3/4")', unit: 'cft', workHead: 'Civil Work' },
-      { id: 'M4', name: 'Brick Chips (Khoa)', unit: 'cft', workHead: 'Civil Work' },
-      { id: 'M5', name: 'Bricks (1st Class)', unit: 'pcs', workHead: 'Civil Work' },
-      { id: 'M6', name: 'Sylhet Sand (FM 2.5)', unit: 'cft', workHead: 'Civil Work' },
-      { id: 'M7', name: 'Local Sand', unit: 'cft', workHead: 'Civil Work' },
-      { id: 'M8', name: 'Vite Sand (Filling)', unit: 'cft', workHead: 'Civil Work' },
-      { id: 'M9', name: '22 No. Guna (Binding Wire)', unit: 'kg', workHead: 'Civil Work' }
+      { id: 'M1', name: 'Rod (BSRM 16mm)', unit: 'kg', workHead: 'Civil Work', defaultCategory: 'Civil Work → Rod' },
+      { id: 'M2', name: 'Cement (Shah 50kg)', unit: 'bag', workHead: 'Civil Work', defaultCategory: 'Civil Work → Cement' },
+      { id: 'M3', name: 'Stone Chips (3/4")', unit: 'cft', workHead: 'Civil Work', defaultCategory: 'Civil Work → Stone' },
+      { id: 'M4', name: 'Brick Chips (Khoa)', unit: 'cft', workHead: 'Civil Work', defaultCategory: 'Civil Work → Brick Chips' },
+      { id: 'M5', name: 'Bricks (1st Class)', unit: 'pcs', workHead: 'Civil Work', defaultCategory: 'Civil Work → Bricks' },
+      { id: 'M6', name: 'Sylhet Sand (FM 2.5)', unit: 'cft', workHead: 'Civil Work', defaultCategory: 'Civil Work → Sylhet Sand' },
+      { id: 'M7', name: 'Local Sand', unit: 'cft', workHead: 'Civil Work', defaultCategory: 'Civil Work → Local Sand' },
+      { id: 'M8', name: 'Vite Sand (Filling)', unit: 'cft', workHead: 'Civil Work', defaultCategory: 'Civil Work → Vite Sand' },
+      { id: 'M9', name: '22 No. Guna (Binding Wire)', unit: 'kg', workHead: 'Civil Work', defaultCategory: 'Civil Work → Miscellaneous (22 No. Guna)' }
     ],
 
     suppliers: [
@@ -357,8 +368,12 @@
     ],
 
     customers: [
-      { id: 'CUS-01', name: 'Meghna Builders Ltd.', category: 'Contractor', phone: '+880 1819-550120', email: 'procure@meghna.bd', address: 'Shariatpur' },
-      { id: 'CUS-02', name: 'Karim Associates', category: 'Sub-Contractor', phone: '+880 1712-903411', email: 'karim.assoc@gmail.com', address: 'Madaripur' }
+      { id: 'CUS-01', name: 'Meghna Builders Ltd.', category: 'Material Buyer', phone: '+880 1819-550120', email: 'procure@meghna.bd', address: 'Shariatpur' },
+      { id: 'CUS-02', name: 'Karim Associates', category: 'Sub-Contractor', phone: '+880 1712-903411', email: 'karim.assoc@gmail.com', address: 'Madaripur' },
+      { id: 'CUS-03', name: 'Mr. X', category: 'Project Client', phone: '+880 1711-223344', email: 'mrx.client@gmail.com', address: 'Shariatpur Sadar' },
+      { id: 'CUS-04', name: 'Mr. Rony', category: 'Project Client', phone: '+880 1712-991044', email: 'rony.shariatpur@gmail.com', address: 'Shariatpur & Madaripur' },
+      { id: 'CUS-05', name: 'Mr. Haque', category: 'Project Client', phone: '+880 1817-662011', email: 'haque.home@gmail.com', address: 'Madaripur' },
+      { id: 'CUS-06', name: 'SDDL Joint Venture', category: 'Developer JV', phone: '+880 1711-004820', email: 'jv@sddl.com.bd', address: 'Dhanmondi, Dhaka' }
     ],
 
     purchases: [
@@ -445,7 +460,8 @@
       { id: 'EMP-01', name: 'Engr. Arif Hossain', designation: 'Director', phone: '+880 1711-004820', assignType: 'office', office: 'Shariatpur Office', projectId: '', joining: '2026-07-01', salary: 100000, active: true, earned: 600000, absenceDed: 0, adjDed: 0, bonus: 0 },
       { id: 'EMP-02', name: 'Engr. Mahmudul Hasan', designation: 'Site Engineer', phone: '+880 1712-442190', assignType: 'project', office: '', projectId: 'PR-0000001', joining: '2026-09-01', salary: 55000, active: true, earned: 223387, absenceDed: 2839, adjDed: 3000, bonus: 8000 },
       { id: 'EMP-03', name: 'Farhana Yasmin', designation: 'Senior Accountant', phone: '+880 1715-612290', assignType: 'office', office: 'Madaripur Office', projectId: '', joining: '2026-09-01', salary: 52000, active: true, earned: 208000, absenceDed: 839, adjDed: 0, bonus: 5000 },
-      { id: 'EMP-04', name: 'Kamrul Mia', designation: 'Warehouse Storekeeper', phone: '+880 1718-994021', assignType: 'office', office: 'Warehouse', projectId: '', joining: '2026-10-01', salary: 22000, active: true, earned: 66000, absenceDed: 0, adjDed: 0, bonus: 0 }
+      { id: 'EMP-04', name: 'Kamrul Mia', designation: 'Warehouse Storekeeper', phone: '+880 1718-994021', assignType: 'office', office: 'Warehouse', projectId: '', joining: '2026-10-01', salary: 22000, active: true, earned: 66000, absenceDed: 0, adjDed: 0, bonus: 0 },
+      { id: 'EMP-05', name: 'Ar. Nabila Karim', designation: 'Lead Architect', phone: '+880 1714-552110', assignType: 'office', office: 'Shariatpur Office', projectId: '', joining: '2026-08-01', salary: 65000, active: true, earned: 325000, absenceDed: 0, adjDed: 0, bonus: 0 }
     ],
 
     salaryPayments: [
@@ -466,6 +482,11 @@
       { id: 'ADJ-03', empId: 'EMP-03', date: '2026-12-22', type: 'Year-End Audit Bonus', isDeduction: false, kind: 'amount', amount: 5000, note: 'Zero reconciliation variance' }
     ],
 
+    salaryRevisions: [
+      { id: 'REV-01', empId: 'EMP-02', effectiveFrom: '2026-11-01', type: 'Promotion & Increment', prevDesignation: 'Junior Site Engineer', newDesignation: 'Site Engineer', prevSalary: 48000, newSalary: 55000, reason: 'Promoted to lead Shariatpur residential tower execution' },
+      { id: 'REV-02', empId: 'EMP-03', effectiveFrom: '2026-11-01', type: 'Annual Increment', prevDesignation: 'Accountant', newDesignation: 'Senior Accountant', prevSalary: 46000, newSalary: 52000, reason: 'Promoted after Madaripur office ledger consolidation' }
+    ],
+
     auditLogs: [
       { ts: '2026-12-31 12:04', actor: 'Farhana Yasmin', role: 'accountant', action: 'CREATE', entity: 'MR-2026-006', summary: 'Recorded ৳ 45,00,000 running receipt for Dhanmondi 27' },
       { ts: '2026-12-29 17:30', actor: 'Rony / Admin', role: 'super_admin', action: 'SYNC', entity: 'SALP-02 → OE-07', summary: 'Paid ৳ 45,000 to Engr. Mahmudul → auto-synced OfficeExpense & PR-0000001 cost' },
@@ -479,6 +500,21 @@
   const getCustomer = (id) => state.customers.find((c) => c.id === id);
   const getMaterial = (id) => state.materials.find((m) => m.id === id);
   const getEmp = (id) => state.employees.find((e) => e.id === id);
+  const normPhone = (s) => String(s || '').replace(/\D/g, '').replace(/^880/, '0');
+  const phoneMatches = (query, phone) => {
+    const qd = normPhone(query);
+    if (qd.length < 3) return false;
+    const pd = normPhone(phone);
+    return pd.includes(qd) || String(phone || '').replace(/\D/g, '').includes(String(query || '').replace(/\D/g, ''));
+  };
+  const projectClientInfo = (p) => {
+    const c = p.clientId ? getCustomer(p.clientId) : null;
+    return { id: c?.id || '', name: c?.name || p.client || '—', phone: c?.phone || p.clientPhone || '—' };
+  };
+  const projectAuthInfo = (p) => {
+    const emp = p.authorizedEmployeeId ? getEmp(p.authorizedEmployeeId) : null;
+    return { id: emp?.id || '', name: emp?.name || p.authPerson || '—', phone: emp?.phone || p.authPhone || '—', isStaff: !!emp };
+  };
   const getRole = (id) => state.roles.find((r) => r.id === id);
   const getCurrentUser = () => state.users.find((u) => u.id === state.currentUserId) || state.users[0];
   const isCurrentAdmin = () => getCurrentUser().roleId === 'role_super_admin';
@@ -513,9 +549,11 @@
           if (it.materialId === m.id) { boughtQty += it.qty; boughtAmt += it.qty * it.rate; }
         }
       }
-      for (const s of state.sales) {
-        for (const it of s.items) {
-          if (it.materialId === m.id) soldQty += it.qty;
+      if (state.settings.enableMaterialSales) {
+        for (const s of state.sales) {
+          for (const it of s.items) {
+            if (it.materialId === m.id) soldQty += it.qty;
+          }
         }
       }
       const inStock = boughtQty - soldQty;
@@ -633,13 +671,19 @@
 
   // ==================== 5. VIEW RENDERERS ====================
   function updateSidebarCounts() {
+    const salesOn = !!state.settings.enableMaterialSales;
+    const visibleClients = salesOn ? state.customers : state.customers.filter((c) => c.category !== 'Material Buyer' || state.projects.some((p) => p.clientId === c.id));
+    document.getElementById('navCountClients').textContent = visibleClients.length;
     document.getElementById('navCountProjects').textContent = state.projects.filter((p) => p.active).length;
     document.getElementById('navCountClientPay').textContent = state.clientPayments.length;
     document.getElementById('navCountPurchases').textContent = state.purchases.length;
     document.getElementById('navCountStock').textContent = computeStockRows().filter((r) => r.inStock > 0).length;
+    document.getElementById('navCountSuppliers').textContent = state.suppliers.length;
     document.getElementById('navCountSales').textContent = state.sales.length;
     document.getElementById('navCountEmp').textContent = state.employees.filter((e) => e.active).length;
     document.getElementById('navCountUsers').textContent = state.users.filter((u) => u.active).length;
+    const navSalesItem = document.getElementById('navSalesItem');
+    if (navSalesItem) navSalesItem.style.display = salesOn ? '' : 'none';
 
     const u = getCurrentUser();
     const role = getRole(u.roleId);
@@ -667,8 +711,9 @@
     const projs = state.projects.filter((p) => f.vertical === 'all' || p.vertical === f.vertical);
     const projIds = new Set(projs.map((p) => p.id));
 
+    const salesOn = !!state.settings.enableMaterialSales;
     const clientIn = state.clientPayments.filter((c) => projIds.has(c.projectId) && inPeriod(c.date)).reduce((s, c) => s + c.amount, 0);
-    const salesIn = f.vertical === 'all' ? state.sales.reduce((s, x) => s + x.payments.filter((p) => inPeriod(p.date)).reduce((a, b) => a + b.amount, 0), 0) : 0;
+    const salesIn = (salesOn && f.vertical === 'all') ? state.sales.reduce((s, x) => s + x.payments.filter((p) => inPeriod(p.date)).reduce((a, b) => a + b.amount, 0), 0) : 0;
     const projExp = state.projectExpenses.filter((e) => projIds.has(e.projectId) && inPeriod(e.date)).reduce((s, e) => s + e.amount, 0);
     const supPay = f.vertical === 'all' ? state.supplierPayments.filter((x) => inPeriod(x.date)).reduce((s, x) => s + x.amount, 0) : 0;
     const offExp = f.vertical === 'all' ? state.officeExpenses.filter((x) => inPeriod(x.date)).reduce((s, x) => s + x.amount, 0) : 0;
@@ -729,7 +774,7 @@
 
       <div class="kpi-grid">
         <div class="kpi-card"><div class="kpi-label"><span>Client Receipts</span><span>INFLOW</span></div><div class="kpi-val pos">${fmtBDT(clientIn)}</div><div class="kpi-note">Across ${projs.length} projects</div></div>
-        <div class="kpi-card"><div class="kpi-label"><span>Material Sales</span><span class="badge pos">WIRED</span></div><div class="kpi-val pos">${fmtBDT(salesIn)}</div><div class="kpi-note">Warehouse sales received</div></div>
+        ${salesOn ? `<div class="kpi-card"><div class="kpi-label"><span>Material Sales</span><span class="badge pos">OPTIONAL</span></div><div class="kpi-val pos">${fmtBDT(salesIn)}</div><div class="kpi-note">Warehouse sales received</div></div>` : ''}
         <div class="kpi-card"><div class="kpi-label"><span>Total Paid Out</span><span>OUTFLOW</span></div><div class="kpi-val">${fmtBDT(paidOut)}</div><div class="kpi-note">Site ${fmtBDT(projExp)} · Sup ${fmtBDT(supPay)} · Off ${fmtBDT(offExp)}</div></div>
         <div class="kpi-card accent-pos"><div class="kpi-label"><span>Net Cash Position</span><span>BDT</span></div><div class="kpi-val ${netCash >= 0 ? 'pos' : 'neg'}">${fmtBDT(netCash)}</div><div class="kpi-note">Salaries counted once (1:1 synced)</div></div>
         <div class="kpi-card accent-brand"><div class="kpi-label"><span>Warehouse Stock</span><span>ASSET</span></div><div class="kpi-val">${fmtBDT(totalStockVal)}</div><div class="kpi-note">Weighted-average valuation</div></div>
@@ -848,9 +893,11 @@
     const filtered = state.projects.filter((p) => {
       if (f.vertical !== 'all' && p.vertical !== f.vertical) return false;
       if (f.status === 'active' && !p.active) return false;
+      if (f.status === 'closed' && p.active) return false;
       if (f.q) {
-        const res = fuzzyScore(f.q, `${p.id} ${p.name} ${p.client} ${p.vertical} ${p.location} ${p.authPerson}`);
-        if (!res.matched) return false;
+        const ci = projectClientInfo(p), ai = projectAuthInfo(p);
+        const res = fuzzyScore(f.q, `${p.id} ${p.name} ${ci.name} ${ci.phone} ${p.vertical} ${p.location} ${ai.name} ${ai.phone}`);
+        if (!res.matched && !phoneMatches(f.q, ci.phone) && !phoneMatches(f.q, ai.phone)) return false;
         if (!res.exact) usedFuzzy = true;
       }
       return true;
@@ -888,7 +935,8 @@
         </select>
         <select class="erp-select" id="projStatus">
           <option value="active" ${f.status === 'active' ? 'selected' : ''}>Active Only</option>
-          <option value="all" ${f.status === 'all' ? 'selected' : ''}>Include Closed</option>
+          <option value="closed" ${f.status === 'closed' ? 'selected' : ''}>Closed Only</option>
+          <option value="all" ${f.status === 'all' ? 'selected' : ''}>All (Active + Closed)</option>
         </select>
         <button class="util-btn" type="button" id="projReset">Reset</button>
         <div class="fuzzy-hint ${usedFuzzy ? 'show' : ''}">Typo-tolerant fuzzy match active for "${esc(f.q)}"</div>
@@ -909,10 +957,12 @@
               </tr>
             </thead>
             <tbody>
-              ${pg.items.length ? pg.items.map((p) => `
+              ${pg.items.length ? pg.items.map((p) => {
+                const ci = projectClientInfo(p), ai = projectAuthInfo(p);
+                return `
                 <tr>
                   <td class="mono">${p.id}</td>
-                  <td class="clickable" data-open-proj="${p.id}"><strong>${esc(p.name)}</strong> ${!p.active ? '<span class="badge warn">Closed</span>' : ''}<div style="font-size:11.5px;color:var(--ink-muted);">Client: ${esc(p.client)} · In-charge: ${esc(p.authPerson)}</div></td>
+                  <td class="clickable" data-open-proj="${p.id}"><strong>${esc(p.name)}</strong> ${!p.active ? '<span class="badge warn">Closed</span>' : ''}<div style="font-size:11.5px;color:var(--ink-muted);">Client: <strong>${esc(ci.name)}</strong> (${esc(ci.phone)}) · In-charge: ${esc(ai.name)} (${esc(ai.phone)})</div></td>
                   <td><span class="badge ${p.kind === 'project' ? 'accent' : ''}">${esc(p.vertical)}</span></td>
                   <td>${esc(p.location)}</td>
                   <td class="num">${fmtBDT(p.budget)}</td>
@@ -925,7 +975,8 @@
                     </div>
                   </td>
                 </tr>
-              `).join('') : `<tr><td colspan="7" style="text-align:center;padding:28px;color:var(--ink-muted);">No matching projects found.</td></tr>`}
+              `;
+              }).join('') : `<tr><td colspan="7" style="text-align:center;padding:28px;color:var(--ink-muted);">No matching projects found.</td></tr>`}
             </tbody>
           </table>
         </div>
@@ -942,28 +993,75 @@
   function renderProjectDetail() {
     const p = getProject(state.selectedProjectId) || state.projects[0];
     const st = projectStats(p);
-    const pays = state.clientPayments.filter((c) => c.projectId === p.id).sort((a, b) => b.date.localeCompare(a.date));
-    const exps = state.projectExpenses.filter((e) => e.projectId === p.id);
-    const purs = state.purchases.filter((x) => x.projectId === p.id);
+    const rf = state.filters.pdRev;
+    const ef = state.filters.pdExp;
 
-    // Aggregate by Work Head (Parent -> Child)
+    // 1. Revenue installments (filterable, sortable, paginated)
+    const allPays = state.clientPayments.filter((c) => c.projectId === p.id);
+    const filtPays = allPays.filter((c) => {
+      if (rf.type !== 'all' && c.type !== rf.type) return false;
+      if (rf.method !== 'all' && c.method !== rf.method) return false;
+      if (rf.from && c.date < rf.from) return false;
+      if (rf.to && c.date > rf.to) return false;
+      if (rf.q && !fuzzyScore(rf.q, `${c.id} ${c.type} ${c.method} ${c.signatory} ${c.note}`).matched) return false;
+      return true;
+    });
+    const revRows = sortRows('pdRev', filtPays, {
+      date: (r) => r.date, type: (r) => r.type, method: (r) => r.method, amount: (r) => r.amount
+    });
+    const revPg = paginate('pdRev', revRows);
+
+    // 2. Unified Dated Expenditure Ledger (Site Expenses + Site Purchases + Site Staff Salaries)
+    const rawExpRows = [
+      ...state.projectExpenses.filter((e) => e.projectId === p.id).map((e) => ({
+        date: e.date, head: e.parent, label: `${e.parent} → ${e.child}`, source: 'Site Expense',
+        desc: `${e.desc}${e.paidTo ? ` · ${e.paidTo}` : ''}`, amount: e.amount
+      })),
+      ...state.purchases.filter((x) => x.projectId === p.id).flatMap((pr) =>
+        pr.items.map((it) => {
+          const mat = getMaterial(it.materialId);
+          const cat = it.category || mat?.defaultCategory || pr.category || 'Civil Work → Materials';
+          const head = cat.split('→')[0].trim();
+          return {
+            date: pr.date, head, label: cat, source: 'Site Purchase',
+            desc: `${pr.id} · ${mat?.name || 'Material'} (${fmtQty(it.qty)} ${mat?.unit || ''}) · ${getSupplier(pr.supplierId)?.name || 'Supplier'}`,
+            amount: it.qty * it.rate
+          };
+        })
+      ),
+      ...state.salaryPayments.filter((sp) => sp.projectId === p.id).map((sp) => ({
+        date: sp.date, head: 'HR Site Staff', label: 'HR → Site Staff Salary', source: 'HR Salary',
+        desc: `${getEmp(sp.empId)?.name || 'Staff'} (${sp.isAdvance ? 'Advance' : 'Salary'})`, amount: sp.amount
+      }))
+    ];
+    const expHeads = [...new Set(rawExpRows.map((r) => r.head))].sort();
+    const filtExp = rawExpRows.filter((r) => {
+      if (ef.head !== 'all' && r.head !== ef.head) return false;
+      if (ef.source !== 'all' && r.source !== ef.source) return false;
+      if (ef.from && r.date < ef.from) return false;
+      if (ef.to && r.date > ef.to) return false;
+      if (ef.q && !fuzzyScore(ef.q, `${r.date} ${r.label} ${r.source} ${r.desc}`).matched) return false;
+      return true;
+    });
+    const expSorted = sortRows('pdExp', filtExp, {
+      date: (r) => r.date, label: (r) => r.label, source: (r) => r.source, amount: (r) => r.amount
+    });
+    const expPg = paginate('pdExp', expSorted);
+    const expFilteredTotal = filtExp.reduce((s, r) => s + r.amount, 0);
+
+    // Grouped Work-Head rollup (from filtered expenditure rows)
     const headMap = new Map();
-    for (const e of exps) {
-      const k = `${e.parent} → ${e.child}`;
-      headMap.set(k, (headMap.get(k) || 0) + e.amount);
-    }
-    for (const pr of purs) {
-      const k = pr.category || 'Civil Work → Materials';
-      headMap.set(k, (headMap.get(k) || 0) + purchaseTotal(pr));
-    }
-    if (st.siteSal > 0) headMap.set('HR → Site Staff Salaries (Snapshotted)', st.siteSal);
-    const breakdown = Array.from(headMap.entries()).sort((a, b) => b[1] - a[1]);
+    for (const r of filtExp) headMap.set(r.label, (headMap.get(r.label) || 0) + r.amount);
+    const groupedRows = sortRows('pdExpGrp', Array.from(headMap.entries()).map(([label, amount]) => ({ label, amount })), {
+      label: (r) => r.label, amount: (r) => r.amount
+    });
 
+    const ci = projectClientInfo(p), ai = projectAuthInfo(p);
     document.getElementById('view-project-detail').innerHTML = `
       <div class="view-head">
         <div>
           <h1>${p.id} · ${esc(p.name)}</h1>
-          <p class="view-sub">${esc(p.vertical)} (${p.kind === 'project' ? '8 Work Heads — Leaf Enforced' : 'Direct Service'}) · ${esc(p.location)} · ${esc(p.authPerson)} (${esc(p.authPhone)})</p>
+          <p class="view-sub">Client: <button type="button" class="row-btn" data-open-client="${esc(ci.id)}" style="padding:1px 6px;vertical-align:baseline;">${esc(ci.name)}</button> (${esc(ci.phone)}) · ${esc(p.vertical)} · ${esc(p.location)} · In-Charge: ${esc(ai.name)} (${esc(ai.phone)})${ai.isStaff ? ' [HR Staff]' : ''}</p>
         </div>
         <div class="head-actions">
           <button class="util-btn" type="button" data-nav="projects">← All Projects</button>
@@ -981,47 +1079,125 @@
         <div class="kpi-card accent-brand"><div class="kpi-label"><span>Profit When Paid</span></div><div class="kpi-val">${fmtBDT(st.profitFull)}</div></div>
       </div>
 
-      <div class="grid-2">
-        <div class="panel">
-          <div class="panel-head">
-            <h2>Revenue Installments &amp; A4 Receipts</h2>
-            <span class="panel-meta">${pays.length} PAYMENTS</span>
-          </div>
-          <div class="table-scroll">
-            <table class="ledger">
-              <thead><tr><th>Date</th><th>Type</th><th>Method</th><th class="num">Amount</th><th class="num">Receipt</th></tr></thead>
-              <tbody>
-                ${pays.length ? pays.map((c) => `
-                  <tr>
-                    <td class="mono">${c.date}</td>
-                    <td><span class="badge ${c.type === 'Advance' ? 'accent' : 'pos'}">${c.type}</span></td>
-                    <td>${esc(c.method)}<div style="font-size:11px;color:var(--ink-muted);">${esc(c.note)}</div></td>
-                    <td class="num pos"><strong>${fmtBDT(c.amount)}</strong></td>
-                    <td class="num"><button class="row-btn" type="button" data-print-receipt="${c.id}">A4 Receipt</button></td>
-                  </tr>
-                `).join('') : `<tr><td colspan="5" style="text-align:center;padding:20px;color:var(--ink-muted);">No payments yet.</td></tr>`}
-              </tbody>
-            </table>
-          </div>
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Revenue Installments &amp; A4 Receipts (${revRows.length} of ${allPays.length})</h2>
+          <span class="panel-meta">FILTERABLE · CLICK HEADERS TO SORT</span>
         </div>
+        <div class="toolbar" style="margin:0;border:none;border-bottom:1px solid var(--border-hairline);border-radius:0;">
+          <div class="search-box" style="flex:1 1 170px;">
+            <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="search" id="pdRevQ" value="${esc(rf.q)}" placeholder="Search receipt, note, method…">
+          </div>
+          <select class="erp-select" id="pdRevType">
+            <option value="all">All Types</option>
+            ${['Advance', 'Running', 'Final', 'Other'].map((t) => `<option value="${t}" ${rf.type === t ? 'selected' : ''}>${t}</option>`).join('')}
+          </select>
+          <select class="erp-select" id="pdRevMethod">
+            <option value="all">All Methods</option>
+            ${PAYMENT_METHODS.map((m) => `<option value="${m}" ${rf.method === m ? 'selected' : ''}>${m}</option>`).join('')}
+          </select>
+          <input class="erp-input" type="date" id="pdRevFrom" value="${rf.from}" title="From date">
+          <input class="erp-input" type="date" id="pdRevTo" value="${rf.to}" title="To date">
+          <button class="util-btn" type="button" id="pdRevReset">Reset</button>
+        </div>
+        <div class="table-scroll">
+          <table class="ledger">
+            <thead><tr>${thSort('pdRev', 'date', 'Date')}<th>Receipt</th>${thSort('pdRev', 'type', 'Type')}${thSort('pdRev', 'method', 'Method & Note')}${thSort('pdRev', 'amount', 'Amount', true)}<th class="num">Actions</th></tr></thead>
+            <tbody>
+              ${revPg.items.length ? revPg.items.map((c) => `
+                <tr>
+                  <td class="mono">${c.date}</td>
+                  <td class="mono">${c.id}</td>
+                  <td><span class="badge ${c.type === 'Advance' ? 'accent' : 'pos'}">${c.type}</span></td>
+                  <td>${esc(c.method)}<div style="font-size:11px;color:var(--ink-muted);">${esc(c.note)}</div></td>
+                  <td class="num pos"><strong>${fmtBDT(c.amount)}</strong></td>
+                  <td class="num">
+                    <div class="action-group">
+                      <button class="row-btn" type="button" data-print-receipt="${c.id}">A4 Receipt</button>
+                      <button class="row-btn" type="button" data-edit-rec="clientPayment:${c.id}" ${!can('projects', 'edit') ? 'disabled' : ''}>Edit</button>
+                    </div>
+                  </td>
+                </tr>
+              `).join('') : `<tr><td colspan="6" style="text-align:center;padding:20px;color:var(--ink-muted);">No matching revenue installments.</td></tr>`}
+            </tbody>
+            <tfoot><tr><td colspan="4">Filtered Receipts Total (${revRows.length})</td><td class="num pos">${fmtBDT(revRows.reduce((s, r) => s + r.amount, 0))}</td><td></td></tr></tfoot>
+          </table>
+        </div>
+        ${pagerHTML('pdRev', revPg)}
+      </div>
 
-        <div class="panel">
-          <div class="panel-head">
-            <h2>Expenditure by Work Head (Materials &amp; Labor)</h2>
-            <span class="panel-meta">2-LEVEL LEAF TOTALS</span>
-          </div>
-          <div class="table-scroll">
-            <table class="ledger">
-              <thead><tr><th>Work Head → Sub-Category</th><th class="num">Amount</th></tr></thead>
-              <tbody>
-                ${breakdown.length ? breakdown.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num"><strong>${fmtBDT(v)}</strong></td></tr>`).join('') : `<tr><td colspan="2" style="text-align:center;padding:20px;color:var(--ink-muted);">No costs recorded yet.</td></tr>`}
-              </tbody>
-              <tfoot><tr><td>Total Project Cost</td><td class="num">${fmtBDT(st.totalCost)}</td></tr></tfoot>
-            </table>
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Project Expenditure Ledger (Materials, Labor &amp; Site Payroll)</h2>
+          <div class="action-group">
+            <button class="row-btn" type="button" id="pdExpModeItem" style="${ef.mode === 'itemized' ? 'border-color:var(--accent);color:var(--accent);font-weight:600;' : ''}">Dated Entries (${filtExp.length})</button>
+            <button class="row-btn" type="button" id="pdExpModeGrp" style="${ef.mode === 'grouped' ? 'border-color:var(--accent);color:var(--accent);font-weight:600;' : ''}">Grouped by Work Head</button>
           </div>
         </div>
+        <div class="toolbar" style="margin:0;border:none;border-bottom:1px solid var(--border-hairline);border-radius:0;">
+          <div class="search-box" style="flex:1 1 170px;">
+            <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="search" id="pdExpQ" value="${esc(ef.q)}" placeholder="Fuzzy search work head, material, mistri, supplier…">
+          </div>
+          <select class="erp-select" id="pdExpHead">
+            <option value="all">All Work Heads</option>
+            ${expHeads.map((h) => `<option value="${esc(h)}" ${ef.head === h ? 'selected' : ''}>${esc(h)}</option>`).join('')}
+          </select>
+          <select class="erp-select" id="pdExpSource">
+            <option value="all">All Sources</option>
+            ${['Site Expense', 'Site Purchase', 'HR Salary'].map((src) => `<option value="${src}" ${ef.source === src ? 'selected' : ''}>${src}</option>`).join('')}
+          </select>
+          <input class="erp-input" type="date" id="pdExpFrom" value="${ef.from}" title="From date">
+          <input class="erp-input" type="date" id="pdExpTo" value="${ef.to}" title="To date">
+          <button class="util-btn" type="button" id="pdExpReset">Reset</button>
+        </div>
+        <div class="table-scroll">
+          ${ef.mode === 'itemized' ? `
+            <table class="ledger">
+              <thead><tr>${thSort('pdExp', 'date', 'Date')}${thSort('pdExp', 'label', 'Work Head → Sub-Category')}${thSort('pdExp', 'source', 'Source')}<th>Description / Paid To</th>${thSort('pdExp', 'amount', 'Amount', true)}</tr></thead>
+              <tbody>
+                ${expPg.items.length ? expPg.items.map((r) => `
+                  <tr>
+                    <td class="mono">${r.date}</td>
+                    <td><strong>${esc(r.label)}</strong></td>
+                    <td><span class="badge ${r.source === 'Site Purchase' ? 'accent' : r.source === 'HR Salary' ? 'warn' : ''}">${esc(r.source)}</span></td>
+                    <td style="font-size:12.5px;">${esc(r.desc)}</td>
+                    <td class="num"><strong>${fmtBDT(r.amount)}</strong></td>
+                  </tr>
+                `).join('') : `<tr><td colspan="5" style="text-align:center;padding:20px;color:var(--ink-muted);">No expenditure entries match the current filters.</td></tr>`}
+              </tbody>
+              <tfoot><tr><td colspan="4">Filtered Project Cost (${filtExp.length} entries)</td><td class="num">${fmtBDT(expFilteredTotal)}</td></tr></tfoot>
+            </table>
+          ` : `
+            <table class="ledger">
+              <thead><tr>${thSort('pdExpGrp', 'label', 'Work Head → Sub-Category')}${thSort('pdExpGrp', 'amount', 'Total Amount', true)}</tr></thead>
+              <tbody>
+                ${groupedRows.length ? groupedRows.map((r) => `<tr><td>${esc(r.label)}</td><td class="num"><strong>${fmtBDT(r.amount)}</strong></td></tr>`).join('') : `<tr><td colspan="2" style="text-align:center;padding:20px;color:var(--ink-muted);">No costs match the current filters.</td></tr>`}
+              </tbody>
+              <tfoot><tr><td>Filtered Project Cost</td><td class="num">${fmtBDT(expFilteredTotal)}</td></tr></tfoot>
+            </table>
+          `}
+        </div>
+        ${ef.mode === 'itemized' ? pagerHTML('pdExp', expPg) : ''}
       </div>
     `;
+
+    bindSearchInput('pdRevQ', (v) => { state.filters.pdRev.q = v; state.page.pdRev = 1; renderProjectDetail(); });
+    ['pdRevType:type', 'pdRevMethod:method', 'pdRevFrom:from', 'pdRevTo:to'].forEach((pair) => {
+      const [id, k] = pair.split(':');
+      document.getElementById(id).addEventListener('change', (e) => { state.filters.pdRev[k] = e.target.value; state.page.pdRev = 1; renderProjectDetail(); });
+    });
+    document.getElementById('pdRevReset').addEventListener('click', () => { state.filters.pdRev = { q: '', type: 'all', method: 'all', from: '', to: '' }; state.page.pdRev = 1; renderProjectDetail(); });
+
+    bindSearchInput('pdExpQ', (v) => { state.filters.pdExp.q = v; state.page.pdExp = 1; renderProjectDetail(); });
+    ['pdExpHead:head', 'pdExpSource:source', 'pdExpFrom:from', 'pdExpTo:to'].forEach((pair) => {
+      const [id, k] = pair.split(':');
+      document.getElementById(id).addEventListener('change', (e) => { state.filters.pdExp[k] = e.target.value; state.page.pdExp = 1; renderProjectDetail(); });
+    });
+    document.getElementById('pdExpReset').addEventListener('click', () => { state.filters.pdExp = { q: '', head: 'all', source: 'all', from: '', to: '', mode: state.filters.pdExp.mode }; state.page.pdExp = 1; renderProjectDetail(); });
+    document.getElementById('pdExpModeItem').addEventListener('click', () => { state.filters.pdExp.mode = 'itemized'; renderProjectDetail(); });
+    document.getElementById('pdExpModeGrp').addEventListener('click', () => { state.filters.pdExp.mode = 'grouped'; renderProjectDetail(); });
   }
 
   function renderClientPayments() {
@@ -1029,28 +1205,33 @@
     let usedFuzzy = false;
     const filtered = state.clientPayments.filter((c) => {
       const p = getProject(c.projectId);
+      const ci = p ? projectClientInfo(p) : { id: '', name: '—', phone: '' };
+      if (f.clientId !== 'all' && ci.id !== f.clientId) return false;
       if (f.projectId !== 'all' && c.projectId !== f.projectId) return false;
       if (f.type !== 'all' && c.type !== f.type) return false;
       if (f.method !== 'all' && c.method !== f.method) return false;
       if (f.from && c.date < f.from) return false;
       if (f.to && c.date > f.to) return false;
       if (f.q) {
-        const res = fuzzyScore(f.q, `${c.id} ${p?.name || ''} ${p?.client || ''} ${c.type} ${c.method} ${c.signatory} ${c.note}`);
-        if (!res.matched) return false;
+        const res = fuzzyScore(f.q, `${c.id} ${p?.name || ''} ${ci.name} ${ci.phone} ${c.type} ${c.method} ${c.signatory} ${c.note}`);
+        if (!res.matched && !phoneMatches(f.q, ci.phone)) return false;
         if (!res.exact) usedFuzzy = true;
       }
       return true;
     });
     const rows = sortRows('clientPayments', filtered, {
-      date: (r) => r.date, id: (r) => r.id, project: (r) => getProject(r.projectId)?.name || '',
+      date: (r) => r.date, id: (r) => r.id,
+      client: (r) => { const p = getProject(r.projectId); return p ? projectClientInfo(p).name : ''; },
+      project: (r) => getProject(r.projectId)?.name || '',
       type: (r) => r.type, amount: (r) => r.amount
     });
     const total = rows.reduce((s, r) => s + r.amount, 0);
     const pg = paginate('clientPayments', rows);
+    const projectClients = state.customers.filter((cus) => state.projects.some((p) => p.clientId === cus.id));
 
     document.getElementById('view-client-payments').innerHTML = `
       <div class="view-head">
-        <div><h1>Client Payments &amp; Money Receipts</h1><p class="view-sub">Track contract installments by project, payment type, and standardized banking/MFS channel.</p></div>
+        <div><h1>Client Payments &amp; Money Receipts</h1><p class="view-sub">Track contract installments by client, project, payment type, and standardized banking/MFS channel.</p></div>
         <div class="head-actions">
           <button class="util-btn" type="button" data-action="export-client-payments">Export CSV</button>
           <button class="btn-primary" type="button" data-open-form="clientPayment">+ Record Payment</button>
@@ -1060,11 +1241,15 @@
       <div class="toolbar">
         <div class="search-box">
           <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input type="search" id="cpSearch" value="${esc(f.q)}" placeholder="Fuzzy search client, project, note, 'bkash', 'cheq'…">
+          <input type="search" id="cpSearch" value="${esc(f.q)}" placeholder="Fuzzy search client, phone, project, note, 'bkash', 'cheq'…">
         </div>
+        <select class="erp-select" id="cpClient">
+          <option value="all">All Clients</option>
+          ${projectClients.map((cus) => `<option value="${cus.id}" ${f.clientId === cus.id ? 'selected' : ''}>${esc(cus.name)}</option>`).join('')}
+        </select>
         <select class="erp-select" id="cpProj">
           <option value="all">All Projects</option>
-          ${state.projects.map((p) => `<option value="${p.id}" ${f.projectId === p.id ? 'selected' : ''}>${p.id} · ${esc(p.client)}</option>`).join('')}
+          ${state.projects.map((p) => `<option value="${p.id}" ${f.projectId === p.id ? 'selected' : ''}>${p.id} · ${esc(projectClientInfo(p).name)}</option>`).join('')}
         </select>
         <select class="erp-select" id="cpType">
           <option value="all">All Types</option>
@@ -1083,14 +1268,16 @@
       <div class="panel">
         <div class="table-scroll">
           <table class="ledger">
-            <thead><tr>${thSort('clientPayments', 'date', 'Date')}${thSort('clientPayments', 'id', 'Receipt')}${thSort('clientPayments', 'project', 'Project')}${thSort('clientPayments', 'type', 'Type')}<th>Method &amp; Signatory</th>${thSort('clientPayments', 'amount', 'Amount', true)}<th class="num">Actions</th></tr></thead>
+            <thead><tr>${thSort('clientPayments', 'date', 'Date')}${thSort('clientPayments', 'id', 'Receipt')}${thSort('clientPayments', 'client', 'Client')}${thSort('clientPayments', 'project', 'Project')}${thSort('clientPayments', 'type', 'Type')}<th>Method &amp; Signatory</th>${thSort('clientPayments', 'amount', 'Amount', true)}<th class="num">Actions</th></tr></thead>
             <tbody>
               ${pg.items.map((c) => {
                 const p = getProject(c.projectId);
+                const ci = p ? projectClientInfo(p) : { id: '', name: '—', phone: '' };
                 return `
                   <tr>
                     <td class="mono">${c.date}</td>
                     <td class="mono">${c.id}</td>
+                    <td class="${ci.id ? 'clickable' : ''}" ${ci.id ? `data-open-client="${esc(ci.id)}"` : ''}><strong>${esc(ci.name)}</strong><div class="mono" style="font-size:11px;color:var(--ink-muted);">${esc(ci.phone)}</div></td>
                     <td><strong>${esc(p?.name || c.projectId)}</strong><div style="font-size:11px;color:var(--ink-muted);">${esc(c.note)}</div></td>
                     <td><span class="badge ${c.type === 'Advance' ? 'accent' : 'pos'}">${c.type}</span></td>
                     <td>${esc(c.method)}<div style="font-size:11px;color:var(--ink-muted);">${esc(c.signatory)}</div></td>
@@ -1106,19 +1293,19 @@
                 `;
               }).join('')}
             </tbody>
-            <tfoot><tr><td colspan="5">Total for active filters (${rows.length} receipts)</td><td class="num pos">${fmtBDT(total)}</td><td></td></tr></tfoot>
+            <tfoot><tr><td colspan="6">Total for active filters (${rows.length} receipts)</td><td class="num pos">${fmtBDT(total)}</td><td></td></tr></tfoot>
           </table>
         </div>
         ${pagerHTML('clientPayments', pg)}
       </div>
     `;
 
-    bindSearchInput('cpSearch', (v) => { state.filters.clientPayments.q = v; renderClientPayments(); });
-    ['cpProj:projectId', 'cpType:type', 'cpMethod:method', 'cpFrom:from', 'cpTo:to'].forEach((pair) => {
+    bindSearchInput('cpSearch', (v) => { state.filters.clientPayments.q = v; state.page.clientPayments = 1; renderClientPayments(); });
+    ['cpClient:clientId', 'cpProj:projectId', 'cpType:type', 'cpMethod:method', 'cpFrom:from', 'cpTo:to'].forEach((pair) => {
       const [id, key] = pair.split(':');
-      document.getElementById(id).addEventListener('change', (e) => { state.filters.clientPayments[key] = e.target.value; renderClientPayments(); });
+      document.getElementById(id).addEventListener('change', (e) => { state.filters.clientPayments[key] = e.target.value; state.page.clientPayments = 1; renderClientPayments(); });
     });
-    document.getElementById('cpReset').addEventListener('click', () => { state.filters.clientPayments = { q: '', projectId: 'all', type: 'all', method: 'all', from: '', to: '' }; renderClientPayments(); });
+    document.getElementById('cpReset').addEventListener('click', () => { state.filters.clientPayments = { q: '', clientId: 'all', projectId: 'all', type: 'all', method: 'all', from: '', to: '' }; state.page.clientPayments = 1; renderClientPayments(); });
   }
 
   function renderPurchases() {
@@ -1222,6 +1409,7 @@
 
   function renderStock() {
     const f = state.filters.stock;
+    const salesOn = !!state.settings.enableMaterialSales;
     let usedFuzzy = false;
     const raw = computeStockRows().filter((r) => {
       if (!f.showZero && r.inStock <= 0) return false;
@@ -1244,7 +1432,7 @@
         <div><h1>Warehouse Stock Ledger</h1><p class="view-sub">Weighted-average valuation across all SDDL civil materials (Rod, Cement, Stone, Brick Chips, Bricks, Sylhet/Local/Vite Sand, 22 No. Guna).</p></div>
         <div class="head-actions">
           <button class="util-btn" type="button" data-action="export-stock">Export CSV</button>
-          <button class="util-btn" type="button" data-open-form="sale">Sell Stock</button>
+          ${salesOn ? `<button class="util-btn" type="button" data-open-form="sale">Sell Stock</button>` : ''}
           <button class="btn-primary" type="button" data-open-form="purchase">+ Buy Stock</button>
         </div>
       </div>
@@ -1267,7 +1455,7 @@
                 ${thSort('stock', 'name', 'Material')}
                 <th>Unit</th>
                 ${thSort('stock', 'bought', 'Bought', true)}
-                ${thSort('stock', 'sold', 'Sold', true)}
+                ${salesOn ? thSort('stock', 'sold', 'Sold', true) : ''}
                 ${thSort('stock', 'inStock', 'In Stock', true)}
                 ${thSort('stock', 'avgRate', 'Weighted Avg Rate', true)}
                 ${thSort('stock', 'value', 'Stock Value', true)}
@@ -1279,14 +1467,14 @@
                   <td><strong>${esc(r.name)}</strong></td>
                   <td class="mono">${esc(r.unit)}</td>
                   <td class="num">${fmtQty(r.boughtQty)}</td>
-                  <td class="num">${fmtQty(r.soldQty)}</td>
+                  ${salesOn ? `<td class="num">${fmtQty(r.soldQty)}</td>` : ''}
                   <td class="num ${r.inStock < state.settings.lowStockThreshold ? 'warn' : 'pos'}"><strong>${fmtQty(r.inStock)}</strong></td>
                   <td class="num">${fmtBDT(r.avgRate)}</td>
                   <td class="num"><strong>${fmtBDT(r.value)}</strong></td>
                 </tr>
               `).join('')}
             </tbody>
-            <tfoot><tr><td colspan="6">Total Warehouse Stock Valuation (${rows.length} items)</td><td class="num">${fmtBDT(rows.reduce((s, r) => s + r.value, 0))}</td></tr></tfoot>
+            <tfoot><tr><td colspan="${salesOn ? 6 : 5}">Total Warehouse Stock Valuation (${rows.length} items)</td><td class="num">${fmtBDT(rows.reduce((s, r) => s + r.value, 0))}</td></tr></tfoot>
           </table>
         </div>
         ${pagerHTML('stock', pg)}
@@ -1667,6 +1855,7 @@
     const tabsHtml = `
       <div class="subtabs" role="tablist">
         <button class="subtab" type="button" data-hr-tab="employees" aria-selected="${state.hrTab === 'employees'}">Employees &amp; Ledger (${state.employees.length})</button>
+        <button class="subtab" type="button" data-hr-tab="revisions" aria-selected="${state.hrTab === 'revisions'}">Promotions &amp; Increments (${state.salaryRevisions.length})</button>
         <button class="subtab" type="button" data-hr-tab="payments" aria-selected="${state.hrTab === 'payments'}">Salary Payments (${state.salaryPayments.length})</button>
         <button class="subtab" type="button" data-hr-tab="absences" aria-selected="${state.hrTab === 'absences'}">Absences (${state.absences.length})</button>
         <button class="subtab" type="button" data-hr-tab="adjustments" aria-selected="${state.hrTab === 'adjustments'}">Deductions &amp; Bonuses (${state.adjustments.length})</button>
@@ -1728,6 +1917,7 @@
                       <td class="num ${st.netBalance >= 0 ? 'pos' : 'warn'}"><strong>${fmtBDT(st.netBalance)}</strong></td>
                       <td class="num">
                         <div class="action-group">
+                          <button class="row-btn" type="button" data-open-form="salaryRevision" data-preset-emp="${e.id}" ${!can('hr', 'edit') ? 'disabled' : ''}>Promote / Raise</button>
                           <button class="row-btn" type="button" data-edit-rec="employee:${e.id}" ${!can('hr', 'edit') ? 'disabled' : ''}>Edit</button>
                           <button class="row-btn danger" type="button" data-del-rec="employee:${e.id}" ${!can('hr', 'delete') ? 'disabled' : ''}>Delete</button>
                         </div>
@@ -1749,6 +1939,53 @@
           <div class="kpi-card"><div class="kpi-label"><span>Paid + Advances</span></div><div class="kpi-val">${fmtBDT(es.paid + es.adv)}</div><div class="kpi-note">Salary ${fmtBDT(es.paid)} · Adv ${fmtBDT(es.adv)}</div></div>
           <div class="kpi-card accent-pos"><div class="kpi-label"><span>Net Balance</span><span class="badge ${es.netBalance >= 0 ? 'pos' : 'warn'}">${es.netBalance >= 0 ? 'PAYABLE' : 'ADVANCE'}</span></div><div class="kpi-val ${es.netBalance >= 0 ? 'pos' : 'warn'}">${fmtBDT(es.netBalance)}</div></div>
         </div>` : ''}
+      `;
+    } else if (state.hrTab === 'revisions') {
+      const filtered = state.salaryRevisions.filter((r) => {
+        if (f.revType !== 'all' && r.type !== f.revType) return false;
+        return fuzzyScore(f.revQ, `${getEmp(r.empId)?.name || ''} ${r.type} ${r.prevDesignation} ${r.newDesignation} ${r.reason} ${r.effectiveFrom}`).matched;
+      });
+      const rows = sortRows('hrRev', filtered, { date: (r) => r.effectiveFrom, delta: (r) => r.newSalary - r.prevSalary, newSalary: (r) => r.newSalary });
+      const pg = paginate('hrRev', rows);
+      bodyHtml = `
+        <div class="toolbar">
+          <div class="search-box"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="search" id="hrRevQ" value="${esc(f.revQ)}" placeholder="Fuzzy search employee, designation, reason…"></div>
+          <select class="erp-select" id="hrRevType">
+            <option value="all">All Revision Types</option>
+            ${['Promotion & Increment', 'Annual Increment', 'Probation Confirmation', 'Designation Upgrade', 'Salary Adjustment'].map((t) => `<option value="${t}" ${f.revType === t ? 'selected' : ''}>${t}</option>`).join('')}
+          </select>
+          <button class="btn-primary" type="button" data-open-form="salaryRevision">+ Promote / Increment</button>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2>Promotion &amp; Salary Increment History (Daily-Prorated From Effective Date)</h2><span class="panel-meta">PAST MONTHS STAY LOCKED · ZERO RETROACTIVE CORRUPTION</span></div>
+          <div class="table-scroll">
+            <table class="ledger">
+              <thead><tr>${thSort('hrRev', 'date', 'Effective From')}<th>Employee</th><th>Type</th><th>Designation Change</th>${thSort('hrRev', 'newSalary', 'Salary Revision', true)}${thSort('hrRev', 'delta', 'Increment', true)}<th class="num">Actions</th></tr></thead>
+              <tbody>
+                ${pg.items.length ? pg.items.map((r) => {
+                  const diff = r.newSalary - r.prevSalary;
+                  const pct = r.prevSalary > 0 ? ((diff / r.prevSalary) * 100).toFixed(1) : '0.0';
+                  return `
+                    <tr>
+                      <td class="mono">${r.effectiveFrom}</td>
+                      <td><strong>${esc(getEmp(r.empId)?.name || r.empId)}</strong><div style="font-size:11px;color:var(--ink-muted);">${esc(r.reason)}</div></td>
+                      <td><span class="badge accent">${esc(r.type)}</span></td>
+                      <td>${r.prevDesignation !== r.newDesignation ? `<span style="color:var(--ink-muted);">${esc(r.prevDesignation)}</span> → <strong>${esc(r.newDesignation)}</strong>` : `<strong>${esc(r.newDesignation)}</strong> <span style="font-size:11px;color:var(--ink-muted);">(Unchanged)</span>`}</td>
+                      <td class="num"><span style="color:var(--ink-muted);font-size:11.5px;">${fmtBDT(r.prevSalary)} →</span> <strong>${fmtBDT(r.newSalary)}</strong></td>
+                      <td class="num ${diff >= 0 ? 'pos' : 'neg'}"><strong>${diff >= 0 ? '+' : ''}${fmtBDT(diff)}</strong><div style="font-size:10.5px;">${diff >= 0 ? '+' : ''}${pct}%</div></td>
+                      <td class="num">
+                        <div class="action-group">
+                          <button class="row-btn danger" type="button" data-del-rec="salaryRevision:${r.id}" ${!can('hr', 'delete') ? 'disabled' : ''}>Delete</button>
+                        </div>
+                      </td>
+                    </tr>
+                  `;
+                }).join('') : `<tr><td colspan="7" style="text-align:center;padding:22px;color:var(--ink-muted);">No promotions or increments recorded yet.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+          ${pagerHTML('hrRev', pg)}
+        </div>
       `;
     } else if (state.hrTab === 'payments') {
       const filtered = state.salaryPayments.filter((sp) => {
@@ -1859,7 +2096,7 @@
                   <tr>
                     <td class="mono">${a.date}</td>
                     <td><strong>${esc(getEmp(a.empId)?.name)}</strong></td>
-                    <td><span class="badge ${a.isDeduction ? 'neg' : 'pos'}">${esc(a.type)}</span></td>
+                    <td><span class="badge ${a.isDeduction ? 'neg' : 'pos'}">${esc(a.type)}</span>${a.kind === 'percent' ? ` <span class="badge">${a.basisVal}% salary</span>` : a.kind === 'days' ? ` <span class="badge">${a.basisVal} day${a.basisVal === 1 ? '' : 's'}</span>` : ''}</td>
                     <td>${esc(a.note)}</td>
                     <td class="num ${a.isDeduction ? 'neg' : 'pos'}"><strong>${a.isDeduction ? '− ' : '+ '}${fmtBDT(a.amount)}</strong></td>
                     <td class="num">
@@ -1891,6 +2128,10 @@
       bindSearchInput('hrSearch', (v) => { state.filters.hr.q = v; renderHR(); });
       document.getElementById('hrAssign').addEventListener('change', (e) => { state.filters.hr.assign = e.target.value; renderHR(); });
     }
+    if (document.getElementById('hrRevQ')) {
+      bindSearchInput('hrRevQ', (v) => { state.filters.hr.revQ = v; state.page.hrRev = 1; renderHR(); });
+      document.getElementById('hrRevType').addEventListener('change', (e) => { state.filters.hr.revType = e.target.value; state.page.hrRev = 1; renderHR(); });
+    }
     if (document.getElementById('hrPayQ')) {
       bindSearchInput('hrPayQ', (v) => { state.filters.hr.payQ = v; renderHR(); });
       document.getElementById('hrPayType').addEventListener('change', (e) => { state.filters.hr.payType = e.target.value; renderHR(); });
@@ -1905,84 +2146,263 @@
     }
   }
 
-  function renderParties() {
-    const f = state.filters.parties;
-    const isSup = state.partyTab === 'suppliers';
-    const list = isSup ? state.suppliers : state.customers;
-    const cats = [...new Set(list.map((x) => x.category))];
+  function renderClients() {
+    const f = state.filters.clients;
+    const salesOn = !!state.settings.enableMaterialSales;
+    const baseList = salesOn
+      ? state.customers
+      : state.customers.filter((c) => c.category !== 'Material Buyer' || state.projects.some((p) => p.clientId === c.id));
+    const cats = [...new Set(baseList.map((x) => x.category))];
     let usedFuzzy = false;
-    const filtered = list.filter((x) => {
+    const filtered = baseList.filter((x) => {
       if (f.category !== 'all' && x.category !== f.category) return false;
       if (f.q) {
-        const res = fuzzyScore(f.q, `${x.name} ${x.category} ${x.phone} ${x.address}`);
-        if (!res.matched) return false;
+        const res = fuzzyScore(f.q, `${x.id} ${x.name} ${x.category} ${x.phone} ${x.email || ''} ${x.address}`);
+        if (!res.matched && !phoneMatches(f.q, x.phone)) return false;
         if (!res.exact) usedFuzzy = true;
       }
       return true;
     }).map((x) => {
-      const billed = isSup
-        ? state.purchases.filter((p) => p.supplierId === x.id).reduce((s, p) => s + purchaseTotal(p), 0)
-        : state.sales.filter((s) => s.customerId === x.id).reduce((sum, s) => sum + saleNet(s), 0);
-      const settled = isSup
-        ? state.supplierPayments.filter((p) => p.supplierId === x.id).reduce((s, p) => s + p.amount, 0)
-        : state.sales.filter((s) => s.customerId === x.id).reduce((sum, s) => sum + saleReceived(s), 0);
-      return { ...x, billed, settled, bal: Math.max(0, billed - settled) };
+      const linkedProjects = state.projects.filter((p) => p.clientId === x.id);
+      const projBilled = linkedProjects.reduce((sum, p) => sum + p.budget, 0);
+      const projPaid = linkedProjects.reduce((sum, p) => sum + projectStats(p).received, 0);
+      const salesBilled = salesOn ? state.sales.filter((s) => s.customerId === x.id).reduce((sum, s) => sum + saleNet(s), 0) : 0;
+      const salesPaid = salesOn ? state.sales.filter((s) => s.customerId === x.id).reduce((sum, s) => sum + saleReceived(s), 0) : 0;
+      const billed = projBilled + salesBilled;
+      const settled = projPaid + salesPaid;
+      return { ...x, projCount: linkedProjects.length, billed, settled, due: Math.max(0, billed - settled) };
     });
-    const rows = sortRows('parties', filtered, { name: (r) => r.name, billed: (r) => r.billed, bal: (r) => r.bal });
-    const pg = paginate('parties', rows);
 
-    document.getElementById('view-parties').innerHTML = `
+    const rows = sortRows('clients', filtered, { name: (r) => r.name, projCount: (r) => r.projCount, billed: (r) => r.billed, due: (r) => r.due });
+    const pg = paginate('clients', rows);
+
+    document.getElementById('view-clients').innerHTML = `
       <div class="view-head">
-        <div><h1>Suppliers &amp; Customers Directory</h1><p class="view-sub">Unified ledger visibility into vendor payables and material customer receivables.</p></div>
+        <div>
+          <h1>Clients Directory</h1>
+          <p class="view-sub">Single source of truth for all SDDL project clients${salesOn ? ' &amp; material customers' : ''} — click any client to inspect their contracts, payments, and balance.</p>
+        </div>
         <div class="head-actions">
-          <button class="util-btn" type="button" data-action="export-parties">Export CSV</button>
-          <button class="btn-primary" type="button" data-open-form="party">+ Add ${isSup ? 'Supplier' : 'Customer'}</button>
+          <button class="util-btn" type="button" data-action="export-clients">Export CSV</button>
+          <button class="btn-primary" type="button" data-open-form="client">+ New Client</button>
         </div>
       </div>
-      <div class="subtabs">
-        <button class="subtab" type="button" data-party-tab="suppliers" aria-selected="${isSup}">Suppliers (${state.suppliers.length})</button>
-        <button class="subtab" type="button" data-party-tab="customers" aria-selected="${!isSup}">Customers (${state.customers.length})</button>
-      </div>
+
       <div class="toolbar">
         <div class="search-box">
           <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input type="search" id="ptySearch" value="${esc(f.q)}" placeholder="Fuzzy search name, category, phone, city (e.g. 'shariyatpur', 'madaripor')…">
+          <input type="search" id="cliSearch" value="${esc(f.q)}" placeholder="Fuzzy search client name, phone number (e.g. '01712', 'rony', 'madaripor')…">
         </div>
-        <select class="erp-select" id="ptyCat">
+        <select class="erp-select" id="cliCat">
           <option value="all">All Categories</option>
           ${cats.map((c) => `<option value="${esc(c)}" ${f.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
         </select>
+        <button class="util-btn" type="button" id="cliReset">Reset</button>
         <div class="fuzzy-hint ${usedFuzzy ? 'show' : ''}">Typo-tolerant fuzzy match active for "${esc(f.q)}"</div>
       </div>
+
       <div class="panel">
         <div class="table-scroll">
           <table class="ledger">
-            <thead><tr>${thSort('parties', 'name', 'Name')}<th>Category</th><th>Phone &amp; Address</th>${thSort('parties', 'billed', isSup ? 'Total Billed' : 'Total Sales', true)}<th class="num">${isSup ? 'Paid' : 'Received'}</th>${thSort('parties', 'bal', isSup ? 'Payable' : 'Receivable', true)}<th class="num">Actions</th></tr></thead>
+            <thead>
+              <tr>
+                ${thSort('clients', 'name', 'Client')}
+                <th>Category</th>
+                <th>Phone &amp; Address</th>
+                ${thSort('clients', 'projCount', 'Projects', true)}
+                ${thSort('clients', 'billed', salesOn ? 'Contracts + Sales' : 'Contract Value', true)}
+                <th class="num">Received</th>
+                ${thSort('clients', 'due', 'Due Balance', true)}
+                <th class="num">Actions</th>
+              </tr>
+            </thead>
             <tbody>
-              ${pg.items.map((x) => `
+              ${pg.items.length ? pg.items.map((x) => `
                 <tr>
-                  <td><strong>${esc(x.name)}</strong></td>
+                  <td class="clickable" data-open-client="${x.id}"><strong>${esc(x.name)}</strong><div class="mono" style="font-size:11px;color:var(--ink-muted);">${x.id}${x.email ? ` · ${esc(x.email)}` : ''}</div></td>
                   <td><span class="badge">${esc(x.category)}</span></td>
-                  <td>${esc(x.phone)}<div style="font-size:11px;color:var(--ink-muted);">${esc(x.address)}</div></td>
+                  <td><span class="mono" style="font-size:12px;">${esc(x.phone)}</span><div style="font-size:11px;color:var(--ink-muted);">${esc(x.address)}</div></td>
+                  <td class="num"><span class="badge ${x.projCount ? 'accent' : ''}">${x.projCount}</span></td>
                   <td class="num">${fmtBDT(x.billed)}</td>
                   <td class="num pos">${fmtBDT(x.settled)}</td>
-                  <td class="num ${x.bal > 0 ? 'warn' : 'pos'}"><strong>${fmtBDT(x.bal)}</strong></td>
+                  <td class="num ${x.due > 0 ? 'warn' : 'pos'}"><strong>${fmtBDT(x.due)}</strong></td>
                   <td class="num">
                     <div class="action-group">
-                      <button class="row-btn" type="button" data-edit-rec="party:${x.id}" ${!can(isSup ? 'procurement' : 'sales', 'edit') ? 'disabled' : ''}>Edit</button>
-                      <button class="row-btn danger" type="button" data-del-rec="party:${x.id}" ${!can(isSup ? 'procurement' : 'sales', 'delete') ? 'disabled' : ''}>Delete</button>
+                      <button class="row-btn" type="button" data-open-client="${x.id}">Ledger</button>
+                      <button class="row-btn" type="button" data-edit-rec="client:${x.id}" ${!can('projects', 'edit') ? 'disabled' : ''}>Edit</button>
+                      <button class="row-btn danger" type="button" data-del-rec="client:${x.id}" ${!can('projects', 'delete') ? 'disabled' : ''}>Delete</button>
                     </div>
                   </td>
                 </tr>
-              `).join('')}
+              `).join('') : `<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--ink-muted);">No matching clients found.</td></tr>`}
             </tbody>
           </table>
         </div>
-        ${pagerHTML('parties', pg)}
+        ${pagerHTML('clients', pg)}
       </div>
     `;
-    bindSearchInput('ptySearch', (v) => { state.filters.parties.q = v; renderParties(); });
-    document.getElementById('ptyCat').addEventListener('change', (e) => { state.filters.parties.category = e.target.value; renderParties(); });
+    bindSearchInput('cliSearch', (v) => { state.filters.clients.q = v; state.page.clients = 1; renderClients(); });
+    document.getElementById('cliCat').addEventListener('change', (e) => { state.filters.clients.category = e.target.value; state.page.clients = 1; renderClients(); });
+    document.getElementById('cliReset').addEventListener('click', () => { state.filters.clients = { q: '', category: 'all' }; state.page.clients = 1; renderClients(); });
+  }
+
+  function renderClientDetail() {
+    const c = getCustomer(state.selectedClientId) || state.customers[0];
+    const salesOn = !!state.settings.enableMaterialSales;
+    const projs = state.projects.filter((p) => p.clientId === c.id);
+    const projIds = new Set(projs.map((p) => p.id));
+    const pays = state.clientPayments.filter((cp) => projIds.has(cp.projectId)).sort((a, b) => b.date.localeCompare(a.date));
+    const sales = salesOn ? state.sales.filter((s) => s.customerId === c.id) : [];
+
+    const totalContract = projs.reduce((s, p) => s + p.budget, 0);
+    const totalReceived = pays.reduce((s, cp) => s + cp.amount, 0);
+    const totalDue = Math.max(0, totalContract - totalReceived);
+    const salesTotal = sales.reduce((s, x) => s + saleNet(x), 0);
+
+    document.getElementById('view-client-detail').innerHTML = `
+      <div class="view-head">
+        <div>
+          <h1>${esc(c.name)} <span class="badge accent">${c.id}</span></h1>
+          <p class="view-sub">${esc(c.category)} · <span class="mono">${esc(c.phone)}</span>${c.email ? ` · ${esc(c.email)}` : ''} · ${esc(c.address)}</p>
+        </div>
+        <div class="head-actions">
+          <button class="util-btn" type="button" data-nav="clients">← All Clients</button>
+          <button class="util-btn" type="button" data-edit-rec="client:${c.id}" ${!can('projects', 'edit') ? 'disabled' : ''}>Edit Client</button>
+          <button class="btn-primary" type="button" data-open-form="project" data-preset-client="${c.id}">+ New Project for ${esc(c.name)}</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card"><div class="kpi-label"><span>Linked Projects</span></div><div class="kpi-val">${projs.length}</div><div class="kpi-note">${projs.filter((p) => p.active).length} active contracts</div></div>
+        <div class="kpi-card"><div class="kpi-label"><span>Total Contract Value</span></div><div class="kpi-val">${fmtBDT(totalContract)}</div></div>
+        <div class="kpi-card accent-pos"><div class="kpi-label"><span>Total Received</span></div><div class="kpi-val pos">${fmtBDT(totalReceived)}</div><div class="kpi-note">${pays.length} receipts issued</div></div>
+        <div class="kpi-card accent-warn"><div class="kpi-label"><span>Contract Due</span></div><div class="kpi-val ${totalDue > 0 ? 'warn' : 'pos'}">${fmtBDT(totalDue)}</div></div>
+        ${salesOn ? `<div class="kpi-card"><div class="kpi-label"><span>Material Sales</span></div><div class="kpi-val">${fmtBDT(salesTotal)}</div><div class="kpi-note">${sales.length} invoices</div></div>` : ''}
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-head"><h2>Projects &amp; Service Contracts (${projs.length})</h2><span class="panel-meta">CLICK ROW FOR PROJECT LEDGER</span></div>
+          <div class="table-scroll">
+            <table class="ledger">
+              <thead><tr><th>Code</th><th>Project &amp; Vertical</th><th class="num">Contract</th><th class="num">Received</th><th class="num">Due</th></tr></thead>
+              <tbody>
+                ${projs.length ? projs.map((p) => {
+                  const st = projectStats(p);
+                  return `
+                    <tr class="clickable" data-open-proj="${p.id}">
+                      <td class="mono">${p.id}</td>
+                      <td><strong>${esc(p.name)}</strong><div style="font-size:11px;color:var(--ink-muted);">${esc(p.vertical)} · ${esc(p.location)}</div></td>
+                      <td class="num">${fmtBDT(p.budget)}</td>
+                      <td class="num pos">${fmtBDT(st.received)}</td>
+                      <td class="num"><strong>${fmtBDT(st.due)}</strong></td>
+                    </tr>
+                  `;
+                }).join('') : `<tr><td colspan="5" style="text-align:center;padding:22px;color:var(--ink-muted);">No projects linked to this client yet.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2>Payment History &amp; Receipts (${pays.length})</h2><span class="panel-meta">ALL LINKED PROJECTS</span></div>
+          <div class="table-scroll">
+            <table class="ledger">
+              <thead><tr><th>Date</th><th>Project</th><th>Method</th><th class="num">Amount</th><th class="num">Receipt</th></tr></thead>
+              <tbody>
+                ${pays.length ? pays.map((cp) => `
+                  <tr>
+                    <td class="mono">${cp.date}</td>
+                    <td class="mono">${cp.projectId}</td>
+                    <td>${esc(cp.method)}</td>
+                    <td class="num pos"><strong>${fmtBDT(cp.amount)}</strong></td>
+                    <td class="num"><button class="row-btn" type="button" data-print-receipt="${cp.id}">A4</button></td>
+                  </tr>
+                `).join('') : `<tr><td colspan="5" style="text-align:center;padding:22px;color:var(--ink-muted);">No client receipts yet.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderSuppliers() {
+    const f = state.filters.suppliers;
+    const cats = [...new Set(state.suppliers.map((x) => x.category))];
+    let usedFuzzy = false;
+    const filtered = state.suppliers.filter((x) => {
+      if (f.category !== 'all' && x.category !== f.category) return false;
+      if (f.q) {
+        const res = fuzzyScore(f.q, `${x.id} ${x.name} ${x.category} ${x.phone} ${x.email || ''} ${x.address}`);
+        if (!res.matched && !phoneMatches(f.q, x.phone)) return false;
+        if (!res.exact) usedFuzzy = true;
+      }
+      return true;
+    }).map((x) => {
+      const billed = state.purchases.filter((p) => p.supplierId === x.id).reduce((s, p) => s + purchaseTotal(p), 0);
+      const paid = state.supplierPayments.filter((p) => p.supplierId === x.id).reduce((s, p) => s + p.amount, 0);
+      return { ...x, billed, paid, bal: Math.max(0, billed - paid) };
+    });
+
+    const rows = sortRows('suppliers', filtered, { name: (r) => r.name, billed: (r) => r.billed, bal: (r) => r.bal });
+    const pg = paginate('suppliers', rows);
+
+    document.getElementById('view-suppliers').innerHTML = `
+      <div class="view-head">
+        <div>
+          <h1>Material Suppliers Directory</h1>
+          <p class="view-sub">Track rod, cement, sand, brick, and finishing vendors along with live purchase payables.</p>
+        </div>
+        <div class="head-actions">
+          <button class="util-btn" type="button" data-action="export-suppliers">Export CSV</button>
+          <button class="btn-primary" type="button" data-open-form="supplier">+ Add Supplier</button>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="search-box">
+          <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="search" id="supDirSearch" value="${esc(f.q)}" placeholder="Fuzzy search supplier, phone, material category, city…">
+        </div>
+        <select class="erp-select" id="supDirCat">
+          <option value="all">All Categories</option>
+          ${cats.map((c) => `<option value="${esc(c)}" ${f.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+        </select>
+        <button class="util-btn" type="button" id="supDirReset">Reset</button>
+        <div class="fuzzy-hint ${usedFuzzy ? 'show' : ''}">Typo-tolerant fuzzy match active for "${esc(f.q)}"</div>
+      </div>
+
+      <div class="panel">
+        <div class="table-scroll">
+          <table class="ledger">
+            <thead><tr>${thSort('suppliers', 'name', 'Supplier')}<th>Category</th><th>Phone &amp; Address</th>${thSort('suppliers', 'billed', 'Total Billed', true)}<th class="num">Paid</th>${thSort('suppliers', 'bal', 'Payable', true)}<th class="num">Actions</th></tr></thead>
+            <tbody>
+              ${pg.items.length ? pg.items.map((x) => `
+                <tr>
+                  <td><strong>${esc(x.name)}</strong><div class="mono" style="font-size:11px;color:var(--ink-muted);">${x.id}</div></td>
+                  <td><span class="badge">${esc(x.category)}</span></td>
+                  <td><span class="mono" style="font-size:12px;">${esc(x.phone)}</span><div style="font-size:11px;color:var(--ink-muted);">${esc(x.address)}</div></td>
+                  <td class="num">${fmtBDT(x.billed)}</td>
+                  <td class="num pos">${fmtBDT(x.paid)}</td>
+                  <td class="num ${x.bal > 0 ? 'warn' : 'pos'}"><strong>${fmtBDT(x.bal)}</strong></td>
+                  <td class="num">
+                    <div class="action-group">
+                      <button class="row-btn" type="button" data-edit-rec="supplier:${x.id}" ${!can('procurement', 'edit') ? 'disabled' : ''}>Edit</button>
+                      <button class="row-btn danger" type="button" data-del-rec="supplier:${x.id}" ${!can('procurement', 'delete') ? 'disabled' : ''}>Delete</button>
+                    </div>
+                  </td>
+                </tr>
+              `).join('') : `<tr><td colspan="7" style="text-align:center;padding:24px;color:var(--ink-muted);">No matching suppliers found.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+        ${pagerHTML('suppliers', pg)}
+      </div>
+    `;
+    bindSearchInput('supDirSearch', (v) => { state.filters.suppliers.q = v; state.page.suppliers = 1; renderSuppliers(); });
+    document.getElementById('supDirCat').addEventListener('change', (e) => { state.filters.suppliers.category = e.target.value; state.page.suppliers = 1; renderSuppliers(); });
+    document.getElementById('supDirReset').addEventListener('click', () => { state.filters.suppliers = { q: '', category: 'all' }; state.page.suppliers = 1; renderSuppliers(); });
   }
 
   function renderUsersAndRoles() {
@@ -2071,6 +2491,9 @@
       const role = getRole(state.selectedRoleId) || state.roles[0];
       const actions = ['view', 'create', 'edit', 'delete', 'approve', 'export'];
       const locked = role.slug === 'super_admin' || !admin;
+      const visibleMods = state.permissionModules.filter((m) => m.key !== 'sales' || state.settings.enableMaterialSales);
+      const totalCells = visibleMods.length * actions.length;
+      const checkedCells = visibleMods.reduce((sum, m) => sum + actions.filter((a) => (role.perms[m.key] || []).includes(a)).length, 0);
       body = `
         <div class="grid-2" style="grid-template-columns: minmax(250px, 0.72fr) 1.48fr;">
           <div class="panel">
@@ -2110,18 +2533,28 @@
                 <thead>
                   <tr>
                     <th>ERP Module</th>
-                    ${actions.map((a) => `<th style="text-align:center;">${a}</th>`).join('')}
+                    <th style="text-align:center;border-right:1px solid var(--border-hairline);vertical-align:middle;">All</th>
+                    ${actions.map((a) => `<th style="text-align:center;vertical-align:middle;">${a}</th>`).join('')}
                   </tr>
                 </thead>
                 <tbody>
-                  ${state.permissionModules.map((m) => {
+                  ${visibleMods.map((m) => {
                     const allowed = role.perms[m.key] || [];
+                    const rowChecked = actions.filter((a) => allowed.includes(a)).length;
+                    const rowTip = rowChecked === actions.length
+                      ? `All ${actions.length} permissions enabled — click to clear`
+                      : rowChecked > 0
+                        ? `${rowChecked} of ${actions.length} selected (partial) — click to select all`
+                        : 'None selected — click to select all';
                     return `
                       <tr>
                         <td><strong>${esc(m.label)}</strong></td>
+                        <td style="text-align:center;border-right:1px solid var(--border-hairline);background:var(--bg-subtle);vertical-align:middle;">
+                          <input class="perm-check" type="checkbox" style="margin:0;vertical-align:middle;" title="${rowTip}" ${rowChecked === actions.length ? 'checked' : ''} ${locked ? 'disabled' : ''} data-perm-all-mod="${role.id}:${m.key}" data-partial="${rowChecked > 0 && rowChecked < actions.length ? '1' : '0'}" aria-label="Toggle all permissions on ${m.label}">
+                        </td>
                         ${actions.map((a) => `
-                          <td style="text-align:center;">
-                            <input class="perm-check" type="checkbox" ${allowed.includes(a) ? 'checked' : ''} ${locked ? 'disabled' : ''} data-perm-role="${role.id}" data-perm-mod="${m.key}" data-perm-act="${a}" aria-label="${role.name} ${a} on ${m.label}">
+                          <td style="text-align:center;vertical-align:middle;">
+                            <input class="perm-check" type="checkbox" style="margin:0;vertical-align:middle;" ${allowed.includes(a) ? 'checked' : ''} ${locked ? 'disabled' : ''} data-perm-role="${role.id}" data-perm-mod="${m.key}" data-perm-act="${a}" aria-label="${role.name} ${a} on ${m.label}">
                           </td>
                         `).join('')}
                       </tr>
@@ -2157,6 +2590,8 @@
       document.getElementById('usrRoleFilter').addEventListener('change', (e) => { state.filters.users.roleId = e.target.value; renderUsersAndRoles(); });
       document.getElementById('usrStatusFilter').addEventListener('change', (e) => { state.filters.users.status = e.target.value; renderUsersAndRoles(); });
     }
+    // Apply tri-state indeterminate visual on per-module "All" checkboxes
+    document.querySelectorAll('[data-perm-all-mod]').forEach((el) => { el.indeterminate = el.dataset.partial === '1'; });
   }
 
   function renderSetup() {
@@ -2207,17 +2642,23 @@
             <div class="f-field"><label for="sLowStk">Warehouse Low-Stock Alert Threshold</label><input id="sLowStk" name="lowStockThreshold" type="number" min="1" value="${s.lowStockThreshold}" ${!admin ? 'disabled' : ''}></div>
           </div>
           <div class="toggle-row" style="margin-top:14px;">
+            <div><strong>Enable Warehouse Material Sales Module (Optional)</strong><span>Off by default for pure Construction / Developer workflows. Turn ON only if SDDL sells surplus or retail materials from the Warehouse.</span></div>
+            <input class="perm-check" type="checkbox" name="enableMaterialSales" ${s.enableMaterialSales ? 'checked' : ''} ${!admin ? 'disabled' : ''}>
+          </div>
+          <div class="toggle-row">
             <div><strong>Print Digital SDDL Letterhead</strong><span>Disable when printing directly onto pre-printed SDDL stationery pads.</span></div>
             <input class="perm-check" type="checkbox" name="showDigitalLetterhead" ${s.showDigitalLetterhead ? 'checked' : ''} ${!admin ? 'disabled' : ''}>
           </div>
-          <div class="toggle-row">
-            <div><strong>Enforce Warehouse Stock Guard on Sales (tracks_stock)</strong><span>Atomically blocks material sales exceeding on-hand Warehouse stock.</span></div>
-            <input class="perm-check" type="checkbox" name="enforceTracksStock" ${s.enforceTracksStock ? 'checked' : ''} ${!admin ? 'disabled' : ''}>
-          </div>
-          <div class="toggle-row">
-            <div><strong>Enforce Purchase Delete Blocker</strong><span>Prevents deleting a purchase invoice whose material was already sold.</span></div>
-            <input class="perm-check" type="checkbox" name="enforceDeleteBlocker" ${s.enforceDeleteBlocker ? 'checked' : ''} ${!admin ? 'disabled' : ''}>
-          </div>
+          ${s.enableMaterialSales ? `
+            <div class="toggle-row">
+              <div><strong>Enforce Warehouse Stock Guard on Sales (tracks_stock)</strong><span>Atomically blocks material sales exceeding on-hand Warehouse stock.</span></div>
+              <input class="perm-check" type="checkbox" name="enforceTracksStock" ${s.enforceTracksStock ? 'checked' : ''} ${!admin ? 'disabled' : ''}>
+            </div>
+            <div class="toggle-row">
+              <div><strong>Enforce Purchase Delete Blocker</strong><span>Prevents deleting a purchase invoice whose material was already sold.</span></div>
+              <input class="perm-check" type="checkbox" name="enforceDeleteBlocker" ${s.enforceDeleteBlocker ? 'checked' : ''} ${!admin ? 'disabled' : ''}>
+            </div>
+          ` : ''}
           ${admin ? `<div style="margin-top:16px;display:flex;justify-content:space-between;align-items:center;"><button class="util-btn" type="button" data-print-receipt="MR-2026-001">Preview A4 Receipt</button><button class="btn-primary" type="submit">Save Document &amp; Stock Settings</button></div>` : ''}
         </form>
       `;
@@ -2351,11 +2792,16 @@
         state.settings.invoicePrefix = String(fd.get('invoicePrefix') || 'PUR-2026-');
         state.settings.defaultSignatory = String(fd.get('defaultSignatory') || SIGNATORIES[0].name);
         state.settings.lowStockThreshold = Number(fd.get('lowStockThreshold')) || 200;
+        state.settings.enableMaterialSales = fd.get('enableMaterialSales') === 'on';
         state.settings.showDigitalLetterhead = fd.get('showDigitalLetterhead') === 'on';
-        state.settings.enforceTracksStock = fd.get('enforceTracksStock') === 'on';
-        state.settings.enforceDeleteBlocker = fd.get('enforceDeleteBlocker') === 'on';
-        logAudit('UPDATE', 'receipt_settings', `Updated receipt margins (${state.settings.receiptTopMm}mm / ${state.settings.receiptBottomMm}mm) & stock rules`);
-        showToast('Receipt & stock settings saved.');
+        if (state.settings.enableMaterialSales) {
+          state.settings.enforceTracksStock = fd.get('enforceTracksStock') === 'on';
+          state.settings.enforceDeleteBlocker = fd.get('enforceDeleteBlocker') === 'on';
+        }
+        logAudit('UPDATE', 'receipt_settings', `Updated receipt/module settings (Material Sales: ${state.settings.enableMaterialSales ? 'ON' : 'OFF'})`);
+        updateSidebarCounts();
+        renderSetup();
+        showToast(`Settings saved. Material Sales module is now ${state.settings.enableMaterialSales ? 'ENABLED' : 'HIDDEN (Developer Mode)'}.`);
       });
     }
     const secForm = document.getElementById('settingsSecurityForm');
@@ -2646,23 +3092,246 @@
 
     if (kind === 'project') {
       const rec = activeEditId ? getProject(activeEditId) : null;
+      const presetCus = !rec && preset.clientId ? getCustomer(preset.clientId) : null;
+      const initClient = rec ? projectClientInfo(rec) : (presetCus ? { id: presetCus.id, name: presetCus.name, phone: presetCus.phone } : { id: '', name: '', phone: '' });
+      const initAuth = rec ? projectAuthInfo(rec) : { id: '', name: '', phone: '', isStaff: false };
       formDlgTitle.textContent = rec ? `Edit Project — ${rec.id}` : 'New Project / Service Contract';
       formDlgBody.innerHTML = errBox + `
         <div class="form-grid">
           <div class="f-field col-span-2"><label for="fName">Project Name *</label><input id="fName" name="name" required value="${esc(rec?.name || '')}" placeholder="e.g. Mr. Karim — 5-Story Residence"></div>
-          <div class="f-field"><label for="fClient">Client Name *</label><input id="fClient" name="client" required value="${esc(rec?.client || '')}" placeholder="Mr. Karim"></div>
+
+          <div class="f-field">
+            <label for="fClient"><span>Client (Search Name or Phone) *</span><span id="fClientBadge"></span></label>
+            <div class="combo-wrap">
+              <input type="hidden" id="fClientId" name="clientId" value="${esc(initClient.id)}">
+              <input id="fClient" name="client" required autocomplete="off" value="${esc(initClient.name)}" placeholder="Type name or phone (e.g. Rony or 01712)…">
+              <div class="combo-menu" id="fClientMenu" role="listbox" aria-label="Matching clients"></div>
+            </div>
+            <div class="f-help">Select an existing client to prevent duplicates, or type a new one to auto-create.</div>
+          </div>
+
+          <div class="f-field">
+            <label for="fClientPhone"><span>Client Phone *</span><span style="font-size:10.5px;font-weight:400;color:var(--ink-muted);">Also searches directory</span></label>
+            <input id="fClientPhone" name="clientPhone" required autocomplete="off" value="${esc(initClient.phone === '—' ? '' : initClient.phone)}" placeholder="+880 17XX-XXXXXX">
+            <div class="phone-match-hint" id="fClientPhoneHint"></div>
+          </div>
+
           <div class="f-field"><label for="fVert">Business Vertical *</label>
             <select id="fVert" name="vertical">
               ${['Building Construction', 'Design', 'Piling', 'Interior'].map((v) => `<option value="${v}" ${rec?.vertical === v ? 'selected' : ''}>${v}</option>`).join('')}
             </select>
           </div>
-          <div class="f-field"><label for="fLoc">Location *</label><input id="fLoc" name="location" required value="${esc(rec?.location || '')}" placeholder="Shariatpur / Madaripur / Dhaka"></div>
           <div class="f-field"><label for="fBudget">Contract Value / Budget (BDT) *</label><input id="fBudget" name="budget" type="number" min="1" required value="${rec ? rec.budget : ''}" placeholder="5000000"></div>
-          <div class="f-field"><label for="fAuth">Authorized In-Charge</label><input id="fAuth" name="authPerson" value="${esc(rec?.authPerson || '')}" placeholder="Engr. Mahmudul"></div>
-          <div class="f-field"><label for="fPhone">Authorized Phone</label><input id="fPhone" name="authPhone" value="${esc(rec?.authPhone || '')}" placeholder="+880 17XX-XXXXXX"></div>
-          ${rec ? `<div class="f-field col-span-2"><label><input type="checkbox" name="active" ${rec.active ? 'checked' : ''}> Active project (uncheck to close/archive)</label></div>` : ''}
+
+          <div class="f-field col-span-2"><label for="fLoc">Project Location *</label><input id="fLoc" name="location" required value="${esc(rec?.location || '')}" placeholder="Shariatpur / Madaripur / Dhaka"></div>
+
+          <div class="f-field">
+            <label for="fAuth"><span>Authorized In-Charge (Staff or Rep)</span><span id="fAuthBadge"></span></label>
+            <div class="combo-wrap">
+              <input type="hidden" id="fAuthEmpId" name="authorizedEmployeeId" value="${esc(initAuth.id)}">
+              <input type="hidden" id="fAuthExtOk" name="authExternalConfirmed" value="${!initAuth.id && initAuth.name && initAuth.name !== '—' ? '1' : ''}">
+              <input id="fAuth" name="authPerson" autocomplete="off" value="${esc(initAuth.name === '—' ? '' : initAuth.name)}" placeholder="Search SDDL staff by name or phone…">
+              <div class="combo-menu" id="fAuthMenu" role="listbox" aria-label="Matching staff or representatives"></div>
+            </div>
+            <div class="f-help">Select SDDL HR staff, or explicitly choose "+ Use as External Rep" to prevent typos.</div>
+          </div>
+
+          <div class="f-field">
+            <label for="fPhone"><span>Authorized Phone</span><span style="font-size:10.5px;font-weight:400;color:var(--ink-muted);">Auto-filled or reverse lookup</span></label>
+            <input id="fPhone" name="authPhone" autocomplete="off" value="${esc(initAuth.phone === '—' ? '' : initAuth.phone)}" placeholder="+880 17XX-XXXXXX">
+            <div class="phone-match-hint" id="fAuthPhoneHint"></div>
+          </div>
+
+          ${rec ? `<div class="f-field col-span-2"><label style="justify-content:flex-start;gap:8px;cursor:pointer;"><input type="checkbox" name="active" ${rec.active ? 'checked' : ''}> Active project (uncheck to close/archive)</label></div>` : ''}
         </div>
       `;
+
+      // Reusable bi-directional (Name <-> Phone) searchable combobox helper
+      const wireLookup = ({ nameEl, phoneEl, idEl, confirmEl, menuEl, badgeEl, phoneHintEl, getItems, linkedLabel, newLabel, unconfirmedLabel, createPromptText, allowCreateHint }) => {
+        let activeIdx = -1;
+        let currentOpts = [];
+
+        const renderBadge = () => {
+          const linkedId = idEl.value;
+          const isConfirmedExt = confirmEl && confirmEl.value === '1';
+          const typedName = nameEl.value.trim();
+          if (linkedId) {
+            badgeEl.innerHTML = `<span class="combo-pill">${linkedLabel} <button type="button" data-unlink title="Unlink">×</button></span>`;
+            badgeEl.querySelector('[data-unlink]').addEventListener('click', () => {
+              idEl.value = '';
+              if (confirmEl) confirmEl.value = '';
+              nameEl.value = '';
+              phoneEl.value = '';
+              phoneHintEl.classList.remove('show');
+              renderBadge();
+              nameEl.focus();
+            });
+          } else if (isConfirmedExt && typedName) {
+            badgeEl.innerHTML = `<span class="combo-pill new">${newLabel} <button type="button" data-unlink title="Clear">×</button></span>`;
+            badgeEl.querySelector('[data-unlink]').addEventListener('click', () => {
+              if (confirmEl) confirmEl.value = '';
+              nameEl.value = '';
+              phoneEl.value = '';
+              renderBadge();
+              nameEl.focus();
+            });
+          } else if (typedName) {
+            badgeEl.innerHTML = `<span class="combo-pill new">${unconfirmedLabel || newLabel}</span>`;
+          } else {
+            badgeEl.innerHTML = '';
+          }
+        };
+
+        const selectItem = (item) => {
+          idEl.value = item.id || '';
+          if (confirmEl) confirmEl.value = item.id ? '' : '1';
+          nameEl.value = item.name;
+          phoneEl.value = item.phone && item.phone !== '—' ? item.phone : '';
+          menuEl.classList.remove('open');
+          phoneHintEl.classList.remove('show');
+          renderBadge();
+        };
+
+        const showMenu = (query) => {
+          const q = String(query || '').trim();
+          const all = getItems();
+          currentOpts = !q ? all.slice(0, 6) : all.filter((it) => {
+            const byName = fuzzyScore(q, `${it.name} ${it.sub || ''} ${it.phone || ''}`).matched;
+            const byPhone = phoneMatches(q, it.phone);
+            return byName || byPhone;
+          }).slice(0, 6);
+          activeIdx = -1;
+
+          const optsHtml = currentOpts.map((it, idx) => `
+            <button type="button" class="combo-opt" data-opt-idx="${idx}" role="option" aria-selected="false">
+              <div>
+                <strong>${esc(it.name)}</strong>
+                <div class="combo-opt-sub">${esc(it.phone || 'No phone')}${it.sub ? ` · ${esc(it.sub)}` : ''}</div>
+              </div>
+              <span class="badge ${it.badgeClass || ''}">${esc(it.badge)}</span>
+            </button>
+          `).join('');
+
+          const exactName = q && all.some((it) => it.name.toLowerCase() === q.toLowerCase());
+          const createHtml = (allowCreateHint && q && !exactName) ? `
+            <button type="button" class="combo-opt combo-create" data-create-new="1">
+              <span>${createPromptText(esc(q))}</span>
+              <span class="badge warn">${confirmEl ? 'External' : 'New'}</span>
+            </button>
+          ` : '';
+
+          if (!optsHtml && !createHtml) { menuEl.classList.remove('open'); return; }
+          menuEl.innerHTML = optsHtml + createHtml;
+          menuEl.classList.add('open');
+
+          menuEl.querySelectorAll('[data-opt-idx]').forEach((btn) => {
+            btn.addEventListener('mousedown', (ev) => {
+              ev.preventDefault();
+              selectItem(currentOpts[Number(btn.dataset.optIdx)]);
+            });
+          });
+          const crBtn = menuEl.querySelector('[data-create-new]');
+          if (crBtn) {
+            crBtn.addEventListener('mousedown', (ev) => {
+              ev.preventDefault();
+              idEl.value = '';
+              if (confirmEl) confirmEl.value = '1';
+              menuEl.classList.remove('open');
+              renderBadge();
+              phoneEl.focus();
+            });
+          }
+        };
+
+        const checkPhoneReverse = () => {
+          const val = phoneEl.value.trim();
+          const digits = normPhone(val);
+          if (digits.length < 4) { phoneHintEl.classList.remove('show'); return; }
+          const hit = getItems().find((it) => it.phone && phoneMatches(val, it.phone));
+          if (hit && hit.id !== idEl.value) {
+            phoneHintEl.innerHTML = `<span>Match: <strong>${esc(hit.name)}</strong> (${esc(hit.phone)})</span><button type="button" class="row-btn">Use This</button>`;
+            phoneHintEl.classList.add('show');
+            phoneHintEl.querySelector('button').addEventListener('click', () => selectItem(hit));
+          } else {
+            phoneHintEl.classList.remove('show');
+          }
+        };
+
+        nameEl.addEventListener('focus', () => showMenu(nameEl.value));
+        nameEl.addEventListener('input', () => {
+          idEl.value = '';
+          if (confirmEl) confirmEl.value = '';
+          renderBadge();
+          showMenu(nameEl.value);
+        });
+        nameEl.addEventListener('keydown', (e) => {
+          if (!menuEl.classList.contains('open')) return;
+          const opts = menuEl.querySelectorAll('[data-opt-idx]');
+          if (e.key === 'ArrowDown') { e.preventDefault(); activeIdx = Math.min(opts.length - 1, activeIdx + 1); }
+          else if (e.key === 'ArrowUp') { e.preventDefault(); activeIdx = Math.max(0, activeIdx - 1); }
+          else if (e.key === 'Enter' && activeIdx >= 0 && currentOpts[activeIdx]) { e.preventDefault(); selectItem(currentOpts[activeIdx]); return; }
+          else if (e.key === 'Escape') { e.stopPropagation(); menuEl.classList.remove('open'); return; }
+          opts.forEach((o, i) => o.setAttribute('aria-selected', String(i === activeIdx)));
+        });
+        nameEl.addEventListener('blur', () => setTimeout(() => menuEl.classList.remove('open'), 130));
+        phoneEl.addEventListener('input', checkPhoneReverse);
+        renderBadge();
+      };
+
+      // Wire Client combobox (Customers directory — deduplicated by ID & Phone)
+      wireLookup({
+        nameEl: document.getElementById('fClient'),
+        phoneEl: document.getElementById('fClientPhone'),
+        idEl: document.getElementById('fClientId'),
+        confirmEl: null,
+        menuEl: document.getElementById('fClientMenu'),
+        badgeEl: document.getElementById('fClientBadge'),
+        phoneHintEl: document.getElementById('fClientPhoneHint'),
+        linkedLabel: 'Existing Client',
+        newLabel: 'Will Create Client',
+        createPromptText: (q) => `+ Create new client "${q}" on save`,
+        allowCreateHint: true,
+        getItems: () => state.customers.map((c) => {
+          const pCount = state.projects.filter((p) => p.clientId === c.id).length;
+          return {
+            id: c.id, name: c.name, phone: c.phone,
+            sub: `${c.category} · ${c.address}${pCount ? ` · ${pCount} proj` : ''}`,
+            badge: c.id, badgeClass: 'accent'
+          };
+        })
+      });
+
+      // Wire Authorized In-Charge combobox (HR Employees default + explicit opt-in for External Rep)
+      wireLookup({
+        nameEl: document.getElementById('fAuth'),
+        phoneEl: document.getElementById('fPhone'),
+        idEl: document.getElementById('fAuthEmpId'),
+        confirmEl: document.getElementById('fAuthExtOk'),
+        menuEl: document.getElementById('fAuthMenu'),
+        badgeEl: document.getElementById('fAuthBadge'),
+        phoneHintEl: document.getElementById('fAuthPhoneHint'),
+        linkedLabel: 'HR Staff Linked',
+        newLabel: 'External Rep ✓',
+        unconfirmedLabel: 'Select Staff or Click + External',
+        createPromptText: (q) => `+ Use "${q}" as External Representative (not on HR payroll)`,
+        allowCreateHint: true,
+        getItems: () => {
+          const staff = state.employees.map((e) => ({
+            id: e.id, name: e.name, phone: e.phone,
+            sub: `${e.designation} · ${e.assignType === 'office' ? e.office : e.projectId}`,
+            badge: 'HR Staff', badgeClass: 'pos'
+          }));
+          const seenExt = new Set(staff.map((s) => s.name.toLowerCase()));
+          const extReps = [];
+          for (const pr of state.projects) {
+            if (!pr.authorizedEmployeeId && pr.authPerson && !seenExt.has(pr.authPerson.toLowerCase())) {
+              seenExt.add(pr.authPerson.toLowerCase());
+              extReps.push({ id: '', name: pr.authPerson, phone: pr.authPhone, sub: 'Previous External Representative', badge: 'Past Rep', badgeClass: '' });
+            }
+          }
+          return [...staff, ...extReps];
+        }
+      });
     } else if (kind === 'clientPayment') {
       const rec = activeEditId ? state.clientPayments.find((c) => c.id === activeEditId) : null;
       const selProj = rec?.projectId || preset.projectId;
@@ -2685,30 +3354,60 @@
       });
     } else if (kind === 'purchase') {
       const rec = activeEditId ? state.purchases.find((p) => p.id === activeEditId) : null;
-      const catSel = rec?.category ? rec.category.replace(' → ', '|||') : '';
+      const isSite = Boolean(rec?.projectId);
       formDlgTitle.textContent = rec ? `Edit Purchase — ${rec.id}` : 'New Material Purchase Invoice (Multi-Item)';
       formDlgBody.innerHTML = errBox + `
         <div class="form-grid">
           <div class="f-field"><label for="fSup">Supplier *</label><select id="fSup" name="supplierId">${state.suppliers.map((s) => `<option value="${s.id}" ${rec?.supplierId === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></div>
           <div class="f-field"><label for="fDate">Invoice Date *</label><input id="fDate" name="date" type="date" value="${rec?.date || todayISO}" required></div>
-          <div class="f-field"><label for="fProj">Allocation Scope</label>
+          <div class="f-field col-span-2">
+            <label for="fProj"><span>Allocation Scope *</span><span id="purScopeBadge" class="badge ${isSite ? 'accent' : 'pos'}">${isSite ? 'Direct Site Cost (Auto-Mapped Per Item)' : 'Central Warehouse Stock Asset'}</span></label>
             <select id="fProj" name="projectId">
-              <option value="">Central Warehouse Stock (No Project)</option>
-              ${state.projects.map((p) => `<option value="${p.id}" ${rec?.projectId === p.id ? 'selected' : ''}>${p.id} · ${esc(p.client)} (${p.vertical})</option>`).join('')}
+              <option value="">Central Warehouse Stock (No Project — Inventory Asset)</option>
+              ${state.projects.map((p) => `<option value="${p.id}" ${rec?.projectId === p.id ? 'selected' : ''}>${p.id} · ${esc(projectClientInfo(p).name)} — ${esc(p.name)} (${p.vertical})</option>`).join('')}
             </select>
+            <div class="f-help" id="purScopeHelp">${isSite ? 'Each material line automatically maps to its Work Head → Sub-Category (no mismatched header category).' : 'Warehouse stock is an inventory asset — no project expense category is needed.'}</div>
           </div>
-          <div class="f-field"><label for="fCat">Expense Category (if Site-Allocated)</label><select id="fCat" name="category"><option value="">— Stock / Auto —</option>${buildCategoryOptgroups('project', catSel)}</select></div>
           <div class="f-field col-span-2">
             <div style="display:flex;justify-content:space-between;align-items:center;"><label style="margin:0;">Material Line Items *</label><button class="row-btn" type="button" id="addLineRowBtn">+ Add Item</button></div>
-            <table class="line-items-table"><thead><tr><th>Material</th><th style="width:90px;">Qty</th><th style="width:110px;">Rate (৳)</th><th class="num" style="width:110px;">Amount</th><th style="width:32px;"></th></tr></thead><tbody id="lineItemsBody"></tbody></table>
+            <table class="line-items-table">
+              <thead>
+                <tr>
+                  <th>Material</th>
+                  <th class="li-cat-col" style="${isSite ? '' : 'display:none;'}">Work Head (Auto)</th>
+                  <th style="width:82px;">Qty</th>
+                  <th style="width:100px;">Rate (৳)</th>
+                  <th class="num" style="width:105px;">Amount</th>
+                  <th style="width:32px;"></th>
+                </tr>
+              </thead>
+              <tbody id="lineItemsBody"></tbody>
+            </table>
             <div class="mono" style="text-align:right;margin-top:8px;font-weight:600;" id="lineGrandTotal">Grand Total: ৳ 0</div>
           </div>
         </div>
       `;
+      const syncPurchaseScopeUI = () => {
+        const pid = document.getElementById('fProj').value;
+        const proj = pid ? getProject(pid) : null;
+        const siteMode = Boolean(proj);
+        const badge = document.getElementById('purScopeBadge');
+        badge.className = `badge ${siteMode ? 'accent' : 'pos'}`;
+        badge.textContent = siteMode ? 'Direct Site Cost (Auto-Mapped Per Item)' : 'Central Warehouse Stock Asset';
+        document.getElementById('purScopeHelp').textContent = siteMode
+          ? 'Each material line automatically maps to its Work Head → Sub-Category (no mismatched header category).'
+          : 'Warehouse stock is an inventory asset — no project expense category is needed.';
+        document.querySelectorAll('.li-cat-col').forEach((el) => { el.style.display = siteMode ? '' : 'none'; });
+      };
       if (rec?.items?.length) rec.items.forEach((it) => addMasterDetailRow('purchase', {}, it));
       else addMasterDetailRow('purchase');
-      document.getElementById('addLineRowBtn').addEventListener('click', () => addMasterDetailRow('purchase'));
+      syncPurchaseScopeUI();
+      document.getElementById('fProj').addEventListener('change', syncPurchaseScopeUI);
+      document.getElementById('addLineRowBtn').addEventListener('click', () => { addMasterDetailRow('purchase'); syncPurchaseScopeUI(); });
     } else if (kind === 'sale') {
+      if (!state.settings.enableMaterialSales) {
+        return showToast('Material Sales module is currently disabled in Settings → Receipts & Stock Rules.', 'warn');
+      }
       const rec = activeEditId ? state.sales.find((s) => s.id === activeEditId) : null;
       const stockMap = Object.fromEntries(computeStockRows().map((r) => [r.id, r]));
       formDlgTitle.textContent = rec ? `Edit Material Sale — ${rec.id}` : 'New Material Sale (tracks_stock Enforced)';
@@ -2795,7 +3494,7 @@
             <select id="fAssignTarget" name="assignTarget">${isOff ? OFFICES.map((o) => `<option value="${o}" ${rec?.office === o ? 'selected' : ''}>${o}</option>`).join('') : state.projects.map((p) => `<option value="${p.id}" ${rec?.projectId === p.id ? 'selected' : ''}>${p.id} · ${esc(p.name)}</option>`).join('')}</select>
           </div>
           <div class="f-field"><label for="fJoin">Joining Date *</label><input id="fJoin" name="joining" type="date" value="${rec?.joining || todayISO}" required></div>
-          <div class="f-field"><label for="fSal">Monthly Salary (BDT) *</label><input id="fSal" name="salary" type="number" min="1" required value="${rec ? rec.salary : ''}" placeholder="35000"></div>
+          <div class="f-field"><label for="fSal">Monthly Salary (BDT) *</label><input id="fSal" name="salary" type="number" min="1" required value="${rec ? rec.salary : ''}" placeholder="35000">${rec ? `<div class="f-help">For raises/promotions, use <strong>Promote / Raise</strong> to preserve past payroll history.</div>` : ''}</div>
           <div class="f-field col-span-2"><label for="fPhone">Phone</label><input id="fPhone" name="phone" value="${esc(rec?.phone || '')}" placeholder="+880 17XX-XXXXXX"></div>
         </div>
       `;
@@ -2805,6 +3504,43 @@
         wrap.innerHTML = `<label for="fAssignTarget">Select ${off ? 'Office' : 'Project'} *</label>
           <select id="fAssignTarget" name="assignTarget">${off ? OFFICES.map((o) => `<option value="${o}">${o}</option>`).join('') : state.projects.map((p) => `<option value="${p.id}">${p.id} · ${esc(p.name)}</option>`).join('')}</select>`;
       });
+    } else if (kind === 'salaryRevision') {
+      const initEmp = getEmp(preset.empId || state.selectedEmpId) || state.employees[0];
+      formDlgTitle.textContent = 'Promote Employee / Salary Increment';
+      formDlgBody.innerHTML = errBox + `
+        <div class="form-grid">
+          <div class="f-field col-span-2"><label for="fEmp">Employee *</label>
+            <select id="fEmp" name="empId">${state.employees.map((e) => `<option value="${e.id}" ${initEmp && e.id === initEmp.id ? 'selected' : ''}>${esc(e.name)} — ${esc(e.designation)} (${fmtBDT(e.salary)}/mo)</option>`).join('')}</select>
+          </div>
+          <div class="f-field"><label for="fRevType">Revision Type *</label>
+            <select id="fRevType" name="type">
+              ${['Promotion & Increment', 'Annual Increment', 'Probation Confirmation', 'Designation Upgrade', 'Salary Adjustment'].map((t) => `<option>${t}</option>`).join('')}
+            </select>
+          </div>
+          <div class="f-field"><label for="fEffDate">Effective From Date *</label><input id="fEffDate" name="effectiveFrom" type="date" value="${todayISO}" required><div class="f-help">Daily-prorated from this date; prior months stay unchanged.</div></div>
+          <div class="f-field"><label for="fNewDesig">New Designation *</label><input id="fNewDesig" name="newDesignation" required value="${esc(initEmp?.designation || '')}" placeholder="e.g. Senior Site Engineer"></div>
+          <div class="f-field"><label for="fNewSal">New Monthly Salary (BDT) *</label><input id="fNewSal" name="newSalary" type="number" min="1" required value="${initEmp ? initEmp.salary + 5000 : 50000}"><div class="f-help mono" id="revDeltaPreview"></div></div>
+          <div class="f-field col-span-2"><label for="fReason">Approval Note / Reason *</label><input id="fReason" name="reason" required placeholder="e.g. Promoted after completing PR-0000001 structure on schedule"></div>
+        </div>
+      `;
+      const syncRevPreview = () => {
+        const curEmp = getEmp(document.getElementById('fEmp').value);
+        const ns = Number(document.getElementById('fNewSal').value) || 0;
+        if (!curEmp) return;
+        const diff = ns - curEmp.salary;
+        const pct = curEmp.salary > 0 ? ((diff / curEmp.salary) * 100).toFixed(1) : '0.0';
+        document.getElementById('revDeltaPreview').textContent = `${diff >= 0 ? '+' : ''}${fmtBDT(diff)}/mo (${diff >= 0 ? '+' : ''}${pct}%) · Daily ~${fmtBDT(curEmp.salary / 30)} → ${fmtBDT(ns / 30)}`;
+      };
+      document.getElementById('fEmp').addEventListener('change', (e) => {
+        const curEmp = getEmp(e.target.value);
+        if (curEmp) {
+          document.getElementById('fNewDesig').value = curEmp.designation;
+          document.getElementById('fNewSal').value = curEmp.salary + 5000;
+          syncRevPreview();
+        }
+      });
+      document.getElementById('fNewSal').addEventListener('input', syncRevPreview);
+      syncRevPreview();
     } else if (kind === 'salaryPayment') {
       const rec = activeEditId ? state.salaryPayments.find((x) => x.id === activeEditId) : null;
       formDlgTitle.textContent = rec ? `Edit Salary Payment — ${rec.id}` : 'Pay Salary / Advance (Auto-Syncs Office Expense)';
@@ -2833,27 +3569,64 @@
       `;
     } else if (kind === 'adjustment') {
       const rec = activeEditId ? state.adjustments.find((x) => x.id === activeEditId) : null;
+      const initKind = rec?.kind || 'amount';
+      const initVal = rec ? (rec.kind === 'amount' ? rec.amount : rec.basisVal) : '';
       formDlgTitle.textContent = rec ? `Edit Adjustment — ${rec.id}` : 'Add Deduction or Bonus';
       formDlgBody.innerHTML = errBox + `
         <div class="form-grid">
-          <div class="f-field col-span-2"><label for="fEmp">Employee *</label><select id="fEmp" name="empId">${state.employees.map((e) => `<option value="${e.id}" ${rec?.empId === e.id ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select></div>
-          <div class="f-field"><label for="fType">Adjustment Title *</label><input id="fType" name="type" required value="${esc(rec?.type || '')}" placeholder="e.g. Site Bonus / Late Fine"></div>
+          <div class="f-field col-span-2"><label for="fEmp">Employee *</label><select id="fEmp" name="empId">${state.employees.map((e) => `<option value="${e.id}" ${rec?.empId === e.id ? 'selected' : ''}>${esc(e.name)} (${fmtBDT(e.salary)}/mo)</option>`).join('')}</select></div>
+          <div class="f-field"><label for="fType">Adjustment Title *</label><input id="fType" name="type" required value="${esc(rec?.type || '')}" placeholder="e.g. Eid Bonus / Late Fine / Overtime"></div>
           <div class="f-field"><label for="fDir">Effect</label><select id="fDir" name="isDeduction"><option value="0" ${!rec?.isDeduction ? 'selected' : ''}>Bonus / Addition (+)</option><option value="1" ${rec?.isDeduction ? 'selected' : ''}>Deduction (−)</option></select></div>
+          <div class="f-field"><label for="fAdjKind">Calculation Basis *</label>
+            <select id="fAdjKind" name="adjKind">
+              <option value="amount" ${initKind === 'amount' ? 'selected' : ''}>Fixed Amount (BDT)</option>
+              <option value="percent" ${initKind === 'percent' ? 'selected' : ''}>Percentage of Monthly Salary (%)</option>
+              <option value="days" ${initKind === 'days' ? 'selected' : ''}>Days of Salary (Days)</option>
+            </select>
+          </div>
           <div class="f-field"><label for="fDate">Date *</label><input id="fDate" name="date" type="date" value="${rec?.date || todayISO}" required></div>
-          <div class="f-field"><label for="fAmt">Amount (BDT) *</label><input id="fAmt" name="amount" type="number" min="1" required value="${rec ? rec.amount : ''}" placeholder="5000"></div>
-          <div class="f-field col-span-2"><label for="fNote">Note</label><input id="fNote" name="note" value="${esc(rec?.note || '')}" placeholder="Reason for bonus or deduction"></div>
+          <div class="f-field col-span-2">
+            <label for="fBasisVal" id="fBasisLbl">Amount (BDT) *</label>
+            <input id="fBasisVal" name="basisVal" type="number" min="0.1" step="any" required value="${initVal}" placeholder="5000">
+            <div class="f-help mono" id="adjCalcPreview"></div>
+          </div>
+          <div class="f-field col-span-2"><label for="fNote">Note</label><input id="fNote" name="note" value="${esc(rec?.note || '')}" placeholder="Reason for bonus or deduction (e.g. Eid-ul-Fitr 50% bonus or 3 late days = 1 day fine)"></div>
         </div>
       `;
-    } else if (kind === 'party') {
-      const isSup = state.partyTab === 'suppliers';
+      const syncAdjPreview = () => {
+        const emp = getEmp(document.getElementById('fEmp').value);
+        const k = document.getElementById('fAdjKind').value;
+        const v = Number(document.getElementById('fBasisVal').value) || 0;
+        const isDed = document.getElementById('fDir').value === '1';
+        const lbl = document.getElementById('fBasisLbl');
+        const inp = document.getElementById('fBasisVal');
+        const prev = document.getElementById('adjCalcPreview');
+        if (k === 'percent') { lbl.textContent = 'Percentage of Monthly Salary (%) *'; inp.placeholder = 'e.g. 50 for Eid bonus or 5 for PF'; }
+        else if (k === 'days') { lbl.textContent = 'Number of Salary Days *'; inp.placeholder = 'e.g. 1 for late fine or 2 for weekend overtime'; }
+        else { lbl.textContent = 'Fixed Amount (BDT) *'; inp.placeholder = 'e.g. 5000'; }
+        if (!emp || v <= 0) { prev.textContent = ''; return; }
+        const computed = k === 'percent' ? Math.round((emp.salary * v) / 100) : k === 'days' ? Math.round((emp.salary / 30) * v) : Math.round(v);
+        const sign = isDed ? '−' : '+';
+        prev.textContent = k === 'percent'
+          ? `${v}% of ${fmtBDT(emp.salary)} = ${sign} ${fmtBDT(computed)}`
+          : k === 'days'
+            ? `${v} day${v === 1 ? '' : 's'} × ${fmtBDT(emp.salary / 30)}/day = ${sign} ${fmtBDT(computed)}`
+            : `Fixed ledger impact: ${sign} ${fmtBDT(computed)}`;
+      };
+      ['fEmp', 'fAdjKind', 'fDir'].forEach((id) => document.getElementById(id).addEventListener('change', syncAdjPreview));
+      document.getElementById('fBasisVal').addEventListener('input', syncAdjPreview);
+      syncAdjPreview();
+    } else if (kind === 'client' || kind === 'supplier') {
+      const isSup = kind === 'supplier';
       const rec = activeEditId ? (isSup ? getSupplier(activeEditId) : getCustomer(activeEditId)) : null;
-      formDlgTitle.textContent = rec ? `Edit ${isSup ? 'Supplier' : 'Customer'} — ${rec.name}` : (isSup ? 'Add Material Supplier' : 'Add Material Customer');
+      formDlgTitle.textContent = rec ? `Edit ${isSup ? 'Supplier' : 'Client'} — ${rec.name}` : (isSup ? 'Add Material Supplier' : 'Add New Client');
       formDlgBody.innerHTML = errBox + `
         <div class="form-grid">
-          <div class="f-field"><label for="fName">Name *</label><input id="fName" name="name" required value="${esc(rec?.name || '')}" placeholder="e.g. Shariatpur Hardware Traders"></div>
-          <div class="f-field"><label for="fCat">Category *</label><input id="fCat" name="category" required value="${esc(rec?.category || '')}" placeholder="Steel / Bricks / Contractor"></div>
-          <div class="f-field"><label for="fPhone">Phone *</label><input id="fPhone" name="phone" required value="${esc(rec?.phone || '')}" placeholder="+880 17XX-XXXXXX"></div>
-          <div class="f-field"><label for="fAddr">Address</label><input id="fAddr" name="address" value="${esc(rec?.address || '')}" placeholder="Shariatpur / Madaripur / Dhaka"></div>
+          <div class="f-field"><label for="fName">${isSup ? 'Supplier' : 'Client'} Name *</label><input id="fName" name="name" required value="${esc(rec?.name || '')}" placeholder="${isSup ? 'e.g. Shariatpur Hardware Traders' : 'e.g. Mr. Karim Chowdhury'}"></div>
+          <div class="f-field"><label for="fCat">Category *</label><input id="fCat" name="category" required value="${esc(rec?.category || (isSup ? 'Steel & Cement' : 'Project Client'))}" placeholder="${isSup ? 'Steel / Bricks / Sand' : 'Project Client / Developer JV'}"></div>
+          <div class="f-field"><label for="fPhone">Phone Number *</label><input id="fPhone" name="phone" required value="${esc(rec?.phone || '')}" placeholder="+880 17XX-XXXXXX"></div>
+          <div class="f-field"><label for="fEmail">Email (Optional)</label><input id="fEmail" name="email" type="email" value="${esc(rec?.email || '')}" placeholder="client@example.com"></div>
+          <div class="f-field col-span-2"><label for="fAddr">Address / City</label><input id="fAddr" name="address" value="${esc(rec?.address || '')}" placeholder="Shariatpur / Madaripur / Dhaka"></div>
         </div>
       `;
     } else if (kind === 'user') {
@@ -2898,16 +3671,29 @@
       const stk = stockMap[m.id] ? ` (Avail: ${stockMap[m.id].inStock} ${m.unit})` : ` (${m.unit})`;
       return `<option value="${m.id}" ${presetItem?.materialId === m.id ? 'selected' : ''}>${esc(m.name)}${stk}</option>`;
     }).join('');
+    const initMatId = presetItem?.materialId || state.materials[0].id;
+    const initCat = (presetItem?.category || getMaterial(initMatId)?.defaultCategory || 'Civil Work → Rod').replace(' → ', '|||');
+    const isPurchaseSite = mode === 'purchase' && Boolean(document.getElementById('fProj')?.value);
     const initQty = presetItem ? presetItem.qty : 10;
     const initRate = presetItem ? presetItem.rate : 550;
     tr.innerHTML = `
       <td><select class="li-mat">${matOpts}</select></td>
+      ${mode === 'purchase' ? `<td class="li-cat-col" style="${isPurchaseSite ? '' : 'display:none;'}"><select class="li-cat">${buildCategoryOptgroups('project', initCat)}</select></td>` : ''}
       <td><input class="li-qty" type="number" min="0.1" step="any" value="${initQty}"></td>
       <td><input class="li-rate" type="number" min="1" step="any" value="${initRate}"></td>
       <td class="num li-amt">${fmtBDT(initQty * initRate)}</td>
       <td><button class="row-btn danger li-rem" type="button">×</button></td>
     `;
     tbody.appendChild(tr);
+
+    if (mode === 'purchase') {
+      const matSel = tr.querySelector('.li-mat');
+      const catSel = tr.querySelector('.li-cat');
+      matSel.addEventListener('change', () => {
+        const m = getMaterial(matSel.value);
+        if (m?.defaultCategory && catSel) catSel.value = m.defaultCategory.replace(' → ', '|||');
+      });
+    }
 
     const recalc = () => {
       let grand = 0;
@@ -2940,29 +3726,71 @@
     const num = (k) => Number(fd.get(k)) || 0;
 
     if (activeFormKind === 'project') {
-      if (!val('name') || !val('client') || num('budget') <= 0) return showFormError('Name, Client, and positive Contract Value are required.');
+      if (!val('name') || !val('client') || !val('clientPhone') || num('budget') <= 0) {
+        return showFormError('Project Name, Client Name, Client Phone, and positive Contract Value are required.');
+      }
+      // Resolve or auto-create normalized Client in state.customers (duplicate-phone guard)
+      let clientId = val('clientId');
+      const clientName = val('client');
+      const clientPhone = val('clientPhone');
+      let linkedCustomer = clientId ? getCustomer(clientId) : null;
+
+      if (!linkedCustomer) {
+        const phoneDup = state.customers.find((c) => normPhone(c.phone) && normPhone(c.phone) === normPhone(clientPhone));
+        if (phoneDup) {
+          return showFormError(`Duplicate Client Phone Blocked: ${clientPhone} already belongs to "${phoneDup.name}" (${phoneDup.id}). Click "Use This" under Client Phone or select them from the dropdown.`);
+        }
+        const newCusId = `CUS-${String(state.customers.length + 1).padStart(2, '0')}`;
+        linkedCustomer = { id: newCusId, name: clientName, category: 'Project Client', phone: clientPhone, email: '', address: val('location') || 'Shariatpur' };
+        state.customers.push(linkedCustomer);
+        clientId = newCusId;
+        logAudit('CREATE', newCusId, `Auto-created client "${clientName}" (${clientPhone}) from Project form`);
+      } else if (clientPhone && clientPhone !== linkedCustomer.phone) {
+        linkedCustomer.phone = clientPhone;
+      }
+
+      // Resolve optional HR Employee link for Authorized In-Charge (Option 2: explicit External Rep opt-in to block typos)
+      let authEmpId = val('authorizedEmployeeId');
+      const authExtConfirmed = val('authExternalConfirmed') === '1';
+      const authName = val('authPerson');
+      const authPhone = val('authPhone');
+      if (!authEmpId && authName) {
+        const exactEmp = state.employees.find((e) => e.name.toLowerCase() === authName.toLowerCase() || (authPhone && normPhone(e.phone) === normPhone(authPhone)));
+        if (exactEmp) authEmpId = exactEmp.id;
+      }
+      if (authName && !authEmpId && !authExtConfirmed) {
+        return showFormError(`Authorized In-Charge "${authName}" did not match any SDDL staff. Select an employee from the dropdown, or click "+ Use as External Representative" if they are outside SDDL.`);
+      }
+      const empRec = authEmpId ? getEmp(authEmpId) : null;
+
       const vertical = val('vertical');
       if (activeEditId) {
         const p = getProject(activeEditId);
         Object.assign(p, {
-          name: val('name'), client: val('client'), vertical,
+          name: val('name'), clientId: linkedCustomer.id, client: linkedCustomer.name, clientPhone: linkedCustomer.phone, vertical,
           kind: vertical === 'Building Construction' ? 'project' : 'direct',
           location: val('location') || p.location, budget: num('budget'),
-          authPerson: val('authPerson') || p.authPerson, authPhone: val('authPhone') || p.authPhone,
+          authorizedEmployeeId: empRec ? empRec.id : '',
+          authPerson: empRec ? empRec.name : (authName || p.authPerson),
+          authPhone: empRec ? empRec.phone : (authPhone || p.authPhone),
           active: fd.get('active') === 'on'
         });
-        logAudit('UPDATE', p.id, `Updated project "${p.name}" (${fmtBDT(p.budget)})`);
+        logAudit('UPDATE', p.id, `Updated project "${p.name}" (Client: ${linkedCustomer.name}, ${fmtBDT(p.budget)})`);
         showToast(`Project ${p.id} updated.`);
       } else {
         const id = `PR-${String(state.projects.length + 1).padStart(7, '0')}`;
         state.projects.unshift({
-          id, name: val('name'), client: val('client'), vertical,
+          id, name: val('name'), clientId: linkedCustomer.id, client: linkedCustomer.name, clientPhone: linkedCustomer.phone, vertical,
           kind: vertical === 'Building Construction' ? 'project' : 'direct',
           location: val('location') || 'Shariatpur', budget: num('budget'),
-          start: todayISO, end: '', authPerson: val('authPerson') || 'Engr. Arif', authPhone: val('authPhone') || '—', active: true
+          start: todayISO, end: '',
+          authorizedEmployeeId: empRec ? empRec.id : '',
+          authPerson: empRec ? empRec.name : (authName || 'Engr. Arif Hossain'),
+          authPhone: empRec ? empRec.phone : (authPhone || '—'),
+          active: true
         });
-        logAudit('CREATE', id, `Created ${vertical} project "${val('name')}" (${fmtBDT(num('budget'))})`);
-        showToast(`Project ${id} created.`);
+        logAudit('CREATE', id, `Created ${vertical} project "${val('name')}" linked to ${linkedCustomer.id} (${linkedCustomer.name})`);
+        showToast(`Project ${id} created & linked to ${linkedCustomer.name} (${linkedCustomer.id}).`);
       }
     } else if (activeFormKind === 'clientPayment') {
       if (num('amount') <= 0) return showFormError('Enter a positive payment amount.');
@@ -2981,11 +3809,19 @@
         showToast(`Payment ${id} recorded — A4 Receipt ready.`);
       }
     } else if (activeFormKind === 'purchase') {
-      const items = [...document.querySelectorAll('#lineItemsBody tr')].map((r) => ({
-        materialId: r.querySelector('.li-mat').value, qty: Number(r.querySelector('.li-qty').value) || 0, rate: Number(r.querySelector('.li-rate').value) || 0
-      })).filter((it) => it.qty > 0 && it.rate > 0);
+      const pid = val('projectId');
+      const items = [...document.querySelectorAll('#lineItemsBody tr')].map((r) => {
+        const materialId = r.querySelector('.li-mat').value;
+        const catSel = r.querySelector('.li-cat');
+        const category = pid ? (catSel ? catSel.value.replace('|||', ' → ') : (getMaterial(materialId)?.defaultCategory || '')) : '';
+        return {
+          materialId, category,
+          qty: Number(r.querySelector('.li-qty').value) || 0,
+          rate: Number(r.querySelector('.li-rate').value) || 0
+        };
+      }).filter((it) => it.qty > 0 && it.rate > 0);
       if (!items.length) return showFormError('Add at least one valid material item.');
-      const catRaw = val('category').replace('|||', ' → ');
+      const catSummary = pid ? [...new Set(items.map((it) => it.category).filter(Boolean))].join(', ') : '';
       if (activeEditId) {
         const p = state.purchases.find((x) => x.id === activeEditId);
         if (state.settings.enforceDeleteBlocker) {
@@ -2998,12 +3834,12 @@
             }
           }
         }
-        Object.assign(p, { date: val('date'), supplierId: val('supplierId'), projectId: val('projectId'), category: catRaw, items });
+        Object.assign(p, { date: val('date'), supplierId: val('supplierId'), projectId: pid, category: catSummary, items });
         logAudit('UPDATE', p.id, `Updated purchase ${p.id} (${items.length} items)`);
         showToast(`Purchase ${p.id} updated.`);
       } else {
         const id = `PUR-2026-12-${String(state.purchases.length + 1).padStart(6, '0')}`;
-        state.purchases.unshift({ id, date: val('date'), supplierId: val('supplierId'), projectId: val('projectId'), category: catRaw, notes: '', items });
+        state.purchases.unshift({ id, date: val('date'), supplierId: val('supplierId'), projectId: pid, category: catSummary, notes: '', items });
         logAudit('CREATE', id, `Recorded purchase ${id} (${items.length} items)`);
         showToast(`Purchase ${id} saved & stock updated.`);
       }
@@ -3101,6 +3937,25 @@
         logAudit('CREATE', id, `Added employee ${val('name')}`);
         showToast(`Employee ${val('name')} added.`);
       }
+    } else if (activeFormKind === 'salaryRevision') {
+      const emp = getEmp(val('empId'));
+      const eff = val('effectiveFrom');
+      const newDesig = val('newDesignation');
+      const newSal = num('newSalary');
+      if (!emp || !eff || !newDesig || newSal <= 0 || !val('reason')) return showFormError('Employee, effective date, new designation, positive salary, and reason are required.');
+      if (state.salaryRevisions.some((r) => r.empId === emp.id && r.effectiveFrom === eff)) {
+        return showFormError(`A revision for ${emp.name} already exists on ${eff}. Choose a different effective date or delete the existing revision.`);
+      }
+      const id = `REV-${String(state.salaryRevisions.length + 1).padStart(2, '0')}`;
+      state.salaryRevisions.unshift({
+        id, empId: emp.id, effectiveFrom: eff, type: val('type'),
+        prevDesignation: emp.designation, newDesignation: newDesig,
+        prevSalary: emp.salary, newSalary: newSal, reason: val('reason')
+      });
+      emp.designation = newDesig;
+      emp.salary = newSal;
+      logAudit('UPDATE', `${emp.id} (${id})`, `${val('type')}: ${emp.name} → ${newDesig} (${fmtBDT(newSal)}/mo effective ${eff})`);
+      showToast(`${emp.name} updated to ${newDesig} (${fmtBDT(newSal)}/mo) effective ${eff}.`);
     } else if (activeFormKind === 'salaryPayment') {
       if (num('amount') <= 0) return showFormError('Enter a positive payment amount.');
       const emp = getEmp(val('empId'));
@@ -3147,36 +4002,41 @@
     } else if (activeFormKind === 'adjustment') {
       const emp = getEmp(val('empId'));
       const isDed = val('isDeduction') === '1';
-      const amt = num('amount');
-      if (amt <= 0 || !val('type')) return showFormError('Title and positive amount required.');
+      const adjKind = val('adjKind') || 'amount';
+      const basisVal = num('basisVal');
+      if (basisVal <= 0 || !val('type')) return showFormError('Title and a positive value are required.');
+      const amt = adjKind === 'percent' ? Math.round((emp.salary * basisVal) / 100) : adjKind === 'days' ? Math.round((emp.salary / 30) * basisVal) : Math.round(basisVal);
       if (activeEditId) {
         const adj = state.adjustments.find((x) => x.id === activeEditId);
         const oldEmp = getEmp(adj.empId);
         if (oldEmp) { if (adj.isDeduction) oldEmp.adjDed = Math.max(0, oldEmp.adjDed - adj.amount); else oldEmp.bonus = Math.max(0, oldEmp.bonus - adj.amount); }
-        Object.assign(adj, { empId: emp.id, date: val('date'), type: val('type'), isDeduction: isDed, amount: amt, note: val('note') });
+        Object.assign(adj, { empId: emp.id, date: val('date'), type: val('type'), isDeduction: isDed, kind: adjKind, basisVal, amount: amt, note: val('note') });
         if (isDed) emp.adjDed += amt; else emp.bonus += amt;
-        logAudit('UPDATE', adj.id, `Updated adjustment "${adj.type}" for ${emp.name}`);
-        showToast(`Adjustment ${adj.id} updated.`);
+        logAudit('UPDATE', adj.id, `Updated adjustment "${adj.type}" (${adjKind}: ${basisVal} → ${fmtBDT(amt)}) for ${emp.name}`);
+        showToast(`Adjustment ${adj.id} updated (${fmtBDT(amt)}).`);
       } else {
-        state.adjustments.unshift({ id: `ADJ-${state.adjustments.length + 1}`, empId: emp.id, date: val('date'), type: val('type'), isDeduction: isDed, kind: 'amount', amount: amt, note: val('note') });
+        state.adjustments.unshift({ id: `ADJ-${state.adjustments.length + 1}`, empId: emp.id, date: val('date'), type: val('type'), isDeduction: isDed, kind: adjKind, basisVal, amount: amt, note: val('note') });
         if (isDed) emp.adjDed += amt; else emp.bonus += amt;
-        logAudit('CREATE', emp.id, `Added ${val('type')} (${isDed ? '-' : '+'}${fmtBDT(amt)}) for ${emp.name}`);
-        showToast(`Adjustment recorded for ${emp.name}.`);
+        logAudit('CREATE', emp.id, `Added ${val('type')} (${adjKind}: ${basisVal} → ${isDed ? '-' : '+'}${fmtBDT(amt)}) for ${emp.name}`);
+        showToast(`Adjustment recorded (${isDed ? '−' : '+'} ${fmtBDT(amt)}) for ${emp.name}.`);
       }
-    } else if (activeFormKind === 'party') {
-      if (!val('name')) return showFormError('Name is required.');
-      const isSup = state.partyTab === 'suppliers';
+    } else if (activeFormKind === 'client' || activeFormKind === 'supplier') {
+      if (!val('name') || !val('phone')) return showFormError('Name and Phone Number are required.');
+      const isSup = activeFormKind === 'supplier';
       const arr = isSup ? state.suppliers : state.customers;
+      const dup = arr.find((x) => x.id !== activeEditId && normPhone(x.phone) && normPhone(x.phone) === normPhone(val('phone')));
+      if (dup) return showFormError(`Duplicate Phone Blocked: ${val('phone')} already belongs to "${dup.name}" (${dup.id}).`);
       if (activeEditId) {
         const rec = arr.find((x) => x.id === activeEditId);
-        Object.assign(rec, { name: val('name'), category: val('category') || rec.category, phone: val('phone') || rec.phone, address: val('address') || rec.address });
-        logAudit('UPDATE', rec.id, `Updated ${isSup ? 'supplier' : 'customer'} ${rec.name}`);
+        Object.assign(rec, { name: val('name'), category: val('category') || rec.category, phone: val('phone'), email: val('email'), address: val('address') || rec.address });
+        if (!isSup) state.projects.filter((p) => p.clientId === rec.id).forEach((p) => { p.client = rec.name; p.clientPhone = rec.phone; });
+        logAudit('UPDATE', rec.id, `Updated ${isSup ? 'supplier' : 'client'} ${rec.name}`);
         showToast(`${rec.name} updated.`);
       } else {
         const id = `${isSup ? 'SUP' : 'CUS'}-${String(arr.length + 1).padStart(2, '0')}`;
-        arr.push({ id, name: val('name'), category: val('category') || 'General', phone: val('phone') || '—', email: '', address: val('address') || 'Shariatpur' });
-        logAudit('CREATE', id, `Added ${isSup ? 'supplier' : 'customer'} ${val('name')}`);
-        showToast(`${val('name')} added.`);
+        arr.push({ id, name: val('name'), category: val('category') || (isSup ? 'General Vendor' : 'Project Client'), phone: val('phone'), email: val('email'), address: val('address') || 'Shariatpur' });
+        logAudit('CREATE', id, `Added ${isSup ? 'supplier' : 'client'} ${val('name')}`);
+        showToast(`${val('name')} (${id}) added.`);
       }
     } else if (activeFormKind === 'user') {
       if (!val('name') || !val('email')) return showFormError('Full name and valid login email are required.');
@@ -3264,15 +4124,18 @@
 
   function buildGlobalIndex() {
     const items = [
+      { label: '+ Add New Client', tag: 'Action', search: 'new client customer directory phone', run: () => openFormModal('client') },
       { label: '+ Record Client Payment', tag: 'Action', search: 'new client payment receipt advance running', run: () => openFormModal('clientPayment') },
       { label: '+ Record Project Expense / Labor (Mistri)', tag: 'Action', search: 'new project expense labor mistri civil electrical plumbing', run: () => openFormModal('projectExpense') },
       { label: '+ New Material Purchase Invoice', tag: 'Action', search: 'new purchase buy rod cement sand brick warehouse', run: () => openFormModal('purchase') },
-      { label: '+ New Material Sale (Warehouse)', tag: 'Action', search: 'new sale sell stock customer', run: () => openFormModal('sale') },
+      ...(state.settings.enableMaterialSales ? [{ label: '+ New Material Sale (Warehouse)', tag: 'Action', search: 'new sale sell stock customer', run: () => openFormModal('sale') }] : []),
       { label: '+ Pay Staff Salary / Advance', tag: 'Action', search: 'pay salary advance hr payroll', run: () => openFormModal('salaryPayment') },
       { label: '+ Create New ERP User (Admin)', tag: 'IAM', search: 'create user admin role permission invite', run: () => { switchView('users'); if (isCurrentAdmin()) openFormModal('user'); } },
       { label: 'My Profile & Avatar Settings', tag: 'Account', search: 'my profile avatar photo password phone email session', run: () => switchView('profile') },
-      { label: 'Company & Receipt Settings', tag: 'Settings', search: 'settings company letterhead margin security stock policy', run: () => switchView('setup') },
-      ...state.projects.map((p) => ({ label: `${p.id} · ${p.name}`, tag: p.vertical, search: `${p.id} ${p.name} ${p.client} ${p.vertical} ${p.location}`, run: () => { state.selectedProjectId = p.id; switchView('project-detail'); } })),
+      { label: 'Company & Receipt Settings', tag: 'Settings', search: 'settings company letterhead margin security stock policy material sales module', run: () => switchView('setup') },
+      ...state.customers.map((c) => ({ label: `Client: ${c.name} (${c.phone})`, tag: c.id, search: `${c.id} ${c.name} ${c.phone} ${c.address} client`, run: () => { state.selectedClientId = c.id; switchView('client-detail'); } })),
+      ...state.suppliers.map((s) => ({ label: `Supplier: ${s.name} (${s.phone})`, tag: s.id, search: `${s.id} ${s.name} ${s.phone} ${s.category} supplier vendor`, run: () => { state.filters.suppliers.q = s.name; switchView('suppliers'); } })),
+      ...state.projects.map((p) => { const ci = projectClientInfo(p), ai = projectAuthInfo(p); return { label: `${p.id} · ${p.name}`, tag: p.vertical, search: `${p.id} ${p.name} ${ci.name} ${ci.phone} ${p.vertical} ${p.location} ${ai.name} ${ai.phone}`, run: () => { state.selectedProjectId = p.id; switchView('project-detail'); } }; }),
       ...state.materials.map((m) => ({ label: `Stock: ${m.name}`, tag: 'Warehouse', search: `${m.name} ${m.unit} warehouse stock`, run: () => { state.filters.stock.q = m.name; switchView('stock'); } })),
       ...state.employees.map((e) => ({ label: `Staff: ${e.name} (${e.designation})`, tag: e.office || e.projectId, search: `${e.name} ${e.designation} ${e.office} ${e.projectId} hr payroll`, run: () => { state.selectedEmpId = e.id; state.hrTab = 'employees'; switchView('hr'); } })),
       ...OFFICES.map((o) => ({ label: `Branch Expenses: ${o}`, tag: 'Office', search: `${o} office expense rent food stationery`, run: () => { state.filters.officeExpenses.office = o; switchView('office-expenses'); } }))
@@ -3318,11 +4181,12 @@
 
   // ==================== 8. NAVIGATION, DELEGATED EVENTS & THEME ====================
   const VIEW_LABELS = {
-    overview: 'Overview', projects: 'Projects', 'project-detail': 'Project Ledger',
+    overview: 'Overview', clients: 'Clients', 'client-detail': 'Client Ledger',
+    projects: 'Projects', 'project-detail': 'Project Ledger',
     'client-payments': 'Client Payments', purchases: 'Purchases', stock: 'Warehouse Stock',
-    'supplier-payments': 'Supplier Payments', sales: 'Material Sales',
+    suppliers: 'Suppliers', 'supplier-payments': 'Supplier Payments', sales: 'Material Sales',
     'project-expenses': 'Project & Labor Expenses', 'office-expenses': 'Office Expenses',
-    hr: 'HR & Payroll', parties: 'Suppliers & Customers', users: 'Users & Roles',
+    hr: 'HR & Payroll', users: 'Users & Roles',
     setup: 'Settings & Setup', profile: 'My Profile'
   };
 
@@ -3340,11 +4204,12 @@
   function renderCurrentView() {
     updateSidebarCounts();
     const map = {
-      overview: renderOverview, projects: renderProjects, 'project-detail': renderProjectDetail,
+      overview: renderOverview, clients: renderClients, 'client-detail': renderClientDetail,
+      projects: renderProjects, 'project-detail': renderProjectDetail,
       'client-payments': renderClientPayments, purchases: renderPurchases, stock: renderStock,
-      'supplier-payments': renderSupplierPayments, sales: renderSales,
+      suppliers: renderSuppliers, 'supplier-payments': renderSupplierPayments, sales: renderSales,
       'project-expenses': renderProjectExpenses, 'office-expenses': renderOfficeExpenses,
-      hr: renderHR, parties: renderParties, users: renderUsersAndRoles,
+      hr: renderHR, users: renderUsersAndRoles,
       setup: renderSetup, profile: renderProfile
     };
     (map[state.activeView] || renderOverview)();
@@ -3354,7 +4219,9 @@
     state.activeView = viewId;
     document.querySelectorAll('.view-panel').forEach((p) => p.classList.toggle('active', p.id === `view-${viewId}`));
     document.querySelectorAll('.nav-item[data-view], #sideProfileBtn').forEach((b) => {
-      const active = b.dataset.view === viewId || (viewId === 'project-detail' && b.dataset.view === 'projects');
+      const active = b.dataset.view === viewId
+        || (viewId === 'project-detail' && b.dataset.view === 'projects')
+        || (viewId === 'client-detail' && b.dataset.view === 'clients');
       if (active) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
     document.getElementById('breadcrumbActive').textContent = VIEW_LABELS[viewId] || viewId;
@@ -3404,6 +4271,9 @@
     const openProj = e.target.closest('[data-open-proj]');
     if (openProj) { state.selectedProjectId = openProj.dataset.openProj; switchView('project-detail'); return; }
 
+    const openCli = e.target.closest('[data-open-client]');
+    if (openCli) { state.selectedClientId = openCli.dataset.openClient; switchView('client-detail'); return; }
+
     const sortTh = e.target.closest('th[data-sort-view]');
     if (sortTh) {
       const v = sortTh.dataset.sortView, c = sortTh.dataset.sortCol;
@@ -3414,7 +4284,7 @@
     }
 
     const formBtn = e.target.closest('[data-open-form]');
-    if (formBtn) { openFormModal(formBtn.dataset.openForm, { projectId: formBtn.dataset.presetProj }); return; }
+    if (formBtn) { openFormModal(formBtn.dataset.openForm, { projectId: formBtn.dataset.presetProj, clientId: formBtn.dataset.presetClient, empId: formBtn.dataset.presetEmp }); return; }
 
     const rcptBtn = e.target.closest('[data-print-receipt]');
     if (rcptBtn) { openReceiptModal(rcptBtn.dataset.printReceipt); return; }
@@ -3424,9 +4294,6 @@
 
     const empRow = e.target.closest('[data-select-emp]');
     if (empRow) { state.selectedEmpId = empRow.dataset.selectEmp; renderHR(); return; }
-
-    const ptyTab = e.target.closest('[data-party-tab]');
-    if (ptyTab) { state.partyTab = ptyTab.dataset.partyTab; renderParties(); return; }
 
     const pageBtn = e.target.closest('[data-page-key]');
     if (pageBtn) {
@@ -3438,7 +4305,7 @@
     const editRec = e.target.closest('[data-edit-rec]');
     if (editRec) {
       const [kind, id] = editRec.dataset.editRec.split(':');
-      const modMap = { project: 'projects', clientPayment: 'projects', purchase: 'procurement', supplierPayment: 'procurement', sale: 'sales', projectExpense: 'expenses', officeExpense: 'expenses', employee: 'hr', salaryPayment: 'hr', absence: 'hr', adjustment: 'hr', party: state.partyTab === 'suppliers' ? 'procurement' : 'sales' };
+      const modMap = { client: 'projects', supplier: 'procurement', project: 'projects', clientPayment: 'projects', purchase: 'procurement', supplierPayment: 'procurement', sale: 'sales', projectExpense: 'expenses', officeExpense: 'expenses', employee: 'hr', salaryPayment: 'hr', absence: 'hr', adjustment: 'hr' };
       if (!guardPerm(modMap[kind] || 'overview', 'edit', `edit ${kind} ${id}`)) return;
       openFormModal(kind, { editId: id });
       return;
@@ -3447,7 +4314,7 @@
     const delRec = e.target.closest('[data-del-rec]');
     if (delRec) {
       const [kind, id] = delRec.dataset.delRec.split(':');
-      const modMap = { project: 'projects', clientPayment: 'projects', purchase: 'procurement', supplierPayment: 'procurement', sale: 'sales', projectExpense: 'expenses', officeExpense: 'expenses', employee: 'hr', salaryPayment: 'hr', absence: 'hr', adjustment: 'hr', party: state.partyTab === 'suppliers' ? 'procurement' : 'sales', user: 'users', role: 'users' };
+      const modMap = { client: 'projects', supplier: 'procurement', project: 'projects', clientPayment: 'projects', purchase: 'procurement', supplierPayment: 'procurement', sale: 'sales', projectExpense: 'expenses', officeExpense: 'expenses', employee: 'hr', salaryRevision: 'hr', salaryPayment: 'hr', absence: 'hr', adjustment: 'hr', user: 'users', role: 'users' };
       if (!guardPerm(modMap[kind] || 'users', 'delete', `delete ${kind} ${id}`)) return;
 
       if (kind === 'project') {
@@ -3479,6 +4346,16 @@
       } else if (kind === 'employee') {
         if (state.salaryPayments.some((sp) => sp.empId === id)) return showToast(`Protected Delete Blocked: Employee ${id} has salary payment history.`, 'err');
         confirmDelete({ title: `Delete Employee ${id}?`, message: 'Removes this staff record permanently.', onConfirm: () => { state.employees = state.employees.filter((x) => x.id !== id); logAudit('DELETE', id, `Deleted employee ${id}`); showToast(`Employee ${id} deleted.`, 'warn'); renderCurrentView(); } });
+      } else if (kind === 'salaryRevision') {
+        const rev = state.salaryRevisions.find((x) => x.id === id);
+        confirmDelete({ title: `Delete Revision ${id}?`, message: `Removes this promotion/increment and reverts ${getEmp(rev?.empId)?.name} back to ${rev?.prevDesignation} (${fmtBDT(rev?.prevSalary || 0)}/mo).`, onConfirm: () => {
+          const emp = getEmp(rev?.empId);
+          state.salaryRevisions = state.salaryRevisions.filter((x) => x.id !== id);
+          if (emp && rev) { emp.designation = rev.prevDesignation; emp.salary = rev.prevSalary; }
+          logAudit('DELETE', id, `Deleted salary/designation revision ${id}`);
+          showToast(`Revision ${id} deleted & previous salary/designation restored.`, 'warn');
+          renderCurrentView();
+        } });
       } else if (kind === 'salaryPayment') {
         const sp = state.salaryPayments.find((x) => x.id === id);
         confirmDelete({ title: `Delete Salary Payment ${id}?`, message: `Atomically deletes ${id} AND its 1:1 synced Office Expense (${sp?.officeExpenseId}) to preserve cashflow integrity.`, onConfirm: () => { state.salaryPayments = state.salaryPayments.filter((x) => x.id !== id); state.officeExpenses = state.officeExpenses.filter((o) => o.id !== sp?.officeExpenseId); logAudit('DELETE', `${id} + ${sp?.officeExpenseId}`, 'Deleted salary payment & linked OfficeExpense'); showToast(`Deleted ${id} & synced ${sp?.officeExpenseId}.`, 'warn'); renderCurrentView(); } });
@@ -3488,11 +4365,13 @@
       } else if (kind === 'adjustment') {
         const adj = state.adjustments.find((x) => x.id === id);
         confirmDelete({ title: `Delete Adjustment ${id}?`, message: `Reverses ${adj?.isDeduction ? 'deduction' : 'bonus'} (${fmtBDT(adj?.amount || 0)}) on employee ledger.`, onConfirm: () => { const emp = getEmp(adj?.empId); if (emp && adj) { if (adj.isDeduction) emp.adjDed = Math.max(0, emp.adjDed - adj.amount); else emp.bonus = Math.max(0, emp.bonus - adj.amount); } state.adjustments = state.adjustments.filter((x) => x.id !== id); logAudit('DELETE', id, `Deleted adjustment ${id}`); showToast(`Adjustment ${id} deleted.`, 'warn'); renderCurrentView(); } });
-      } else if (kind === 'party') {
-        const isSup = state.partyTab === 'suppliers';
-        const hasRefs = isSup ? state.purchases.some((p) => p.supplierId === id) : state.sales.some((s) => s.customerId === id);
-        if (hasRefs) return showToast(`Protected Delete Blocked: ${id} has linked ${isSup ? 'purchases' : 'sales'}.`, 'err');
-        confirmDelete({ title: `Delete ${isSup ? 'Supplier' : 'Customer'} ${id}?`, message: 'Removes this party record permanently.', onConfirm: () => { if (isSup) state.suppliers = state.suppliers.filter((x) => x.id !== id); else state.customers = state.customers.filter((x) => x.id !== id); logAudit('DELETE', id, `Deleted ${isSup ? 'supplier' : 'customer'} ${id}`); showToast(`${id} deleted.`, 'warn'); renderCurrentView(); } });
+      } else if (kind === 'client' || kind === 'supplier') {
+        const isSup = kind === 'supplier';
+        const hasRefs = isSup
+          ? (state.purchases.some((p) => p.supplierId === id) || state.supplierPayments.some((sp) => sp.supplierId === id))
+          : (state.sales.some((s) => s.customerId === id) || state.projects.some((p) => p.clientId === id));
+        if (hasRefs) return showToast(`Protected Delete Blocked: ${id} has linked ${isSup ? 'purchases/payments' : 'projects or material sales'}.`, 'err');
+        confirmDelete({ title: `Delete ${isSup ? 'Supplier' : 'Client'} ${id}?`, message: 'Removes this record permanently.', onConfirm: () => { if (isSup) state.suppliers = state.suppliers.filter((x) => x.id !== id); else state.customers = state.customers.filter((x) => x.id !== id); logAudit('DELETE', id, `Deleted ${kind} ${id}`); showToast(`${id} deleted.`, 'warn'); renderCurrentView(); } });
       } else if (kind === 'user') {
         const u = state.users.find((x) => x.id === id);
         if (id === state.currentUserId) return showToast('You cannot delete your own active account.', 'err');
@@ -3543,14 +4422,16 @@
         downloadCSV('sddl-projects.csv', ['Code', 'Project', 'Vertical', 'Location', 'Budget', 'Received', 'Cost', 'Due'],
           state.projects.map((p) => { const s = projectStats(p); return [p.id, p.name, p.vertical, p.location, p.budget, s.received, s.totalCost, s.due]; }));
       } else if (kind === 'export-client-payments') {
-        downloadCSV('sddl-client-payments.csv', ['Receipt', 'Date', 'Project', 'Type', 'Method', 'Amount'],
-          state.clientPayments.map((c) => [c.id, c.date, c.projectId, c.type, c.method, c.amount]));
+        downloadCSV('sddl-client-payments.csv', ['Receipt', 'Date', 'Client', 'ClientPhone', 'Project', 'Type', 'Method', 'Amount'],
+          state.clientPayments.map((c) => { const p = getProject(c.projectId); const ci = p ? projectClientInfo(p) : { name: '', phone: '' }; return [c.id, c.date, ci.name, ci.phone, c.projectId, c.type, c.method, c.amount]; }));
       } else if (kind === 'export-purchases') {
         downloadCSV('sddl-purchases.csv', ['Invoice', 'Date', 'Supplier', 'Project', 'Total'],
           state.purchases.map((p) => [p.id, p.date, getSupplier(p.supplierId)?.name, p.projectId || 'Warehouse', purchaseTotal(p)]));
       } else if (kind === 'export-stock') {
-        downloadCSV('sddl-warehouse-stock.csv', ['Material', 'Unit', 'Bought', 'Sold', 'InStock', 'AvgRate', 'Value'],
-          computeStockRows().map((r) => [r.name, r.unit, r.boughtQty, r.soldQty, r.inStock, r.avgRate.toFixed(2), r.value.toFixed(2)]));
+        const salesOn = !!state.settings.enableMaterialSales;
+        downloadCSV('sddl-warehouse-stock.csv',
+          salesOn ? ['Material', 'Unit', 'Bought', 'Sold', 'InStock', 'AvgRate', 'Value'] : ['Material', 'Unit', 'Bought', 'InStock', 'AvgRate', 'Value'],
+          computeStockRows().map((r) => salesOn ? [r.name, r.unit, r.boughtQty, r.soldQty, r.inStock, r.avgRate.toFixed(2), r.value.toFixed(2)] : [r.name, r.unit, r.boughtQty, r.inStock, r.avgRate.toFixed(2), r.value.toFixed(2)]));
       } else if (kind === 'export-sales') {
         downloadCSV('sddl-sales.csv', ['Ref', 'Date', 'Customer', 'Net', 'Received', 'Due'],
           state.sales.map((s) => [s.id, s.date, getCustomer(s.customerId)?.name, saleNet(s), saleReceived(s), saleDue(s)]));
@@ -3563,10 +4444,10 @@
       } else if (kind === 'export-office-expenses') {
         downloadCSV('sddl-office-expenses.csv', ['Date', 'Branch', 'Category', 'Description', 'Method', 'Amount', 'SyncedHR'],
           state.officeExpenses.map((o) => [o.date, o.office, o.category, o.desc, o.method, o.amount, o.salaryPaymentId || 'No']));
-      } else if (kind === 'export-parties') {
-        const isSup = state.partyTab === 'suppliers';
-        const list = isSup ? state.suppliers : state.customers;
-        downloadCSV(`sddl-${state.partyTab}.csv`, ['ID', 'Name', 'Category', 'Phone', 'Address'], list.map((x) => [x.id, x.name, x.category, x.phone, x.address]));
+      } else if (kind === 'export-clients') {
+        downloadCSV('sddl-clients.csv', ['ID', 'Name', 'Category', 'Phone', 'Email', 'Address'], state.customers.map((x) => [x.id, x.name, x.category, x.phone, x.email || '', x.address]));
+      } else if (kind === 'export-suppliers') {
+        downloadCSV('sddl-suppliers.csv', ['ID', 'Name', 'Category', 'Phone', 'Email', 'Address'], state.suppliers.map((x) => [x.id, x.name, x.category, x.phone, x.email || '', x.address]));
       }
     }
   });
@@ -3580,6 +4461,18 @@
       renderCurrentView();
       return;
     }
+    const allModCb = e.target.closest('[data-perm-all-mod]');
+    if (allModCb) {
+      const [rid, mod] = allModCb.dataset.permAllMod.split(':');
+      const role = getRole(rid);
+      if (!role || role.slug === 'super_admin' || !isCurrentAdmin()) return;
+      const actions = ['view', 'create', 'edit', 'delete', 'approve', 'export'];
+      role.perms[mod] = allModCb.checked ? [...actions] : [];
+      logAudit('UPDATE', role.slug, `${allModCb.checked ? 'Granted ALL' : 'Cleared ALL'} permissions on ${mod} for ${role.name}`);
+      showToast(`${role.name}: ${allModCb.checked ? 'granted all' : 'cleared all'} on ${mod}.`);
+      renderUsersAndRoles();
+      return;
+    }
     const cb = e.target.closest('[data-perm-role]');
     if (!cb) return;
     const role = getRole(cb.dataset.permRole);
@@ -3589,6 +4482,7 @@
     role.perms[mod] = cb.checked ? (list.includes(act) ? list : [...list, act]) : list.filter((x) => x !== act);
     logAudit('UPDATE', role.slug, `${cb.checked ? 'Granted' : 'Revoked'} "${act}" on ${mod} for ${role.name}`);
     showToast(`${role.name}: ${cb.checked ? 'granted' : 'revoked'} ${act} on ${mod}.`);
+    renderUsersAndRoles();
   });
 
   // Two-State Dark Mode Toggle (Modern Web Guidance)

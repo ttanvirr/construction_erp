@@ -79,14 +79,14 @@ All tables use `uuid` (or `bigint` identity where sequential display codes are d
 
 ### Core & Parties
 - `project_categories`, `party_categories`, `signatories`
-- `projects` (`code` unique `PR-0000001`, `name`, `kind` enum `direct | project`, `category_id`, `authorized_person`, `authorized_phone`, `location`, `start_date`, `end_date`, `budget`, `is_active`, `notes`)
+- `suppliers`, `customers` (unified Clients & Material Customers directory with `party_category_id`, unique normalized `phone`, email, address — single source of truth preventing duplicate client entries)
+- `projects` (`code` unique `PR-0000001`, `name`, `client_id` FK → `customers.id` NOT NULL, `kind` enum `direct | project`, `category_id`, `authorized_employee_id` nullable FK → `employees.id`, `authorized_person`, `authorized_phone`, `location`, `start_date`, `end_date`, `budget`, `is_active`, `notes`)
 - `project_payments` (`project_id`, `date`, `amount`, `payment_type` enum `advance | running | final | other`, `signatory_id`, `method`, `note`, `attachment_key`)
-- `suppliers`, `customers` (each with `party_category_id`, contact fields)
 
 ### Purchases, Inventory & Sales
-- `materials` (`name` unique, `unit`, `is_active`)
-- `purchases` (`invoice_no` unique `PUR-YYYY-MM-XXXXXX`, `project_id` nullable, `supplier_id`, `expense_category_id` nullable, `date`, `notes`, `attachment_key`)
-- `purchase_items` (`purchase_id`, `material_id`, `description`, `qty`, `rate`, `amount`)
+- `materials` (`name` unique, `unit`, `default_expense_category_id` nullable FK → `expense_categories.id`, `is_active`)
+- `purchases` (`invoice_no` unique `PUR-YYYY-MM-XXXXXX`, `project_id` nullable, `supplier_id`, `date`, `notes`, `attachment_key`)
+- `purchase_items` (`purchase_id`, `material_id`, `expense_category_id` nullable FK → `expense_categories.id` auto-populated from `material.default_expense_category_id` when `project_id IS NOT NULL`, `description`, `qty`, `rate`, `amount`)
 - `supplier_payments` (`supplier_id`, `purchase_id` nullable, `date`, `amount`, `method`, `notes`, `attachment_key`)
 - `sale_categories` (`name` unique, `tracks_stock` boolean, `is_active`)
 - `sales` (`customer_id`, `project_id` nullable, `category_id` nullable, `date`, `reference`, `discount`, `notes`)
@@ -100,10 +100,10 @@ All tables use `uuid` (or `bigint` identity where sequential display codes are d
 - `office_expense_categories` (`name` unique, `is_active`)
 - `office_expenses` (`category_id`, `office_id`, `date`, `description`, `amount`, `notes`, `attachment_key`)
 - `employees` (`name`, `office_id` nullable, `project_id` nullable, `designation`, `phone`, `joining_date`, `leaving_date`, `monthly_salary`, `is_active`, `notes`, `CHECK ((office_id IS NOT NULL) <> (project_id IS NOT NULL))`)
-- `salary_revisions` (`employee_id`, `effective_from`, `monthly_salary`, `reason`, unique `(employee_id, effective_from)`)
+- `salary_revisions` (`employee_id`, `effective_from`, `revision_type`, `prev_designation`, `new_designation`, `prev_salary`, `monthly_salary`, `reason`, unique `(employee_id, effective_from)`)
 - `adjustment_types` (`name` unique, `is_deduction` boolean, `is_active`)
 - `absences` (`employee_id`, `date`, `end_date` nullable, `half_day` boolean, `days` `NUMERIC(4,1)`, `is_unpaid` boolean, `reason`)
-- `adjustments` (`employee_id`, `adjustment_type_id`, `date`, `kind` enum `amount | days`, `amount` nullable, `days` nullable, `note`)
+- `adjustments` (`employee_id`, `adjustment_type_id`, `date`, `kind` enum `amount | percent | days`, `basis_value` `NUMERIC(14,2)`, `computed_amount` `NUMERIC(14,2)` snapshotted at save time, `note`)
 - `salary_payments` (`employee_id`, `date`, `amount`, `is_advance` boolean, `method`, `note`, `attachment_key`, `project_id` snapshotted, `office_expense_id` unique FK `ON DELETE RESTRICT`)
 - `payroll_monthly_snapshots` (cached/materialized monthly rollups per employee to eliminate O(days) list recomputation; invalidated automatically on revision/absence/adjustment/payment mutation)
 

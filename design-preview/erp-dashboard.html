@@ -835,7 +835,10 @@
     }
 
     .f-field label {
-      display: block;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
       font-size: 12px;
       font-weight: 600;
       color: var(--ink-secondary);
@@ -866,6 +869,83 @@
       display: none;
     }
     .f-err.show { display: block; }
+
+    /* Searchable Combobox (Name or Phone Lookup + Auto-Fill) */
+    .combo-wrap { position: relative; }
+    .combo-menu {
+      position: absolute;
+      inset-inline: 0;
+      top: calc(100% + 4px);
+      z-index: 40;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-xs);
+      box-shadow: 0 14px 34px rgba(5, 18, 15, 0.28);
+      max-height: 220px;
+      overflow-y: auto;
+      display: none;
+    }
+    .combo-menu.open { display: block; }
+    .combo-opt {
+      width: 100%;
+      background: transparent;
+      border: none;
+      border-bottom: 1px solid var(--border-hairline);
+      padding: 8px 11px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+    }
+    .combo-opt:last-child { border-bottom: none; }
+    .combo-opt:hover, .combo-opt[aria-selected="true"] { background: var(--accent-soft); }
+    .combo-opt-sub { font-family: var(--font-mono); font-size: 11px; color: var(--ink-muted); margin-top: 1px; }
+    .combo-create {
+      color: var(--accent);
+      font-weight: 600;
+      background: var(--bg-subtle);
+    }
+    .combo-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: var(--radius-xs);
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .combo-pill.new { background: var(--warning-soft); color: var(--warning); }
+    .combo-pill button {
+      background: none;
+      border: none;
+      color: inherit;
+      cursor: pointer;
+      padding: 0 2px;
+      font-size: 12px;
+      line-height: 1;
+    }
+    .phone-match-hint {
+      margin-top: 5px;
+      padding: 6px 9px;
+      background: var(--accent-soft);
+      border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+      border-radius: var(--radius-xs);
+      font-size: 11.5px;
+      color: var(--ink-primary);
+      display: none;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .phone-match-hint.show { display: flex; }
 
     /* Master-detail line items inside Purchase/Sale forms */
     .line-items-table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 12.5px; }
@@ -986,6 +1066,7 @@
           <ul class="nav-list">
             <li><button class="nav-item" type="button" data-view="overview" aria-current="page"><span class="nav-left"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg><span>Overview</span></span></button></li>
             <li><button class="nav-item" type="button" data-view="projects"><span class="nav-left"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"/></svg><span>Projects</span></span><span class="nav-count" id="navCountProjects">5</span></button></li>
+            <li><button class="nav-item" type="button" data-view="clients"><span class="nav-left"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Clients</span></span><span class="nav-count" id="navCountClients">6</span></button></li>
             <li><button class="nav-item" type="button" data-view="client-payments"><span class="nav-left"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="1"/><line x1="2" y1="10" x2="22" y2="10"/></svg><span>Client Payments</span></span><span class="nav-count" id="navCountClientPay">7</span></button></li>
           </ul>
         </div>
@@ -995,8 +1076,9 @@
           <ul class="nav-list">
             <li><button class="nav-item" type="button" data-view="purchases"><span class="nav-left"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/></svg><span>Purchases</span></span><span class="nav-count" id="navCountPurchases">5</span></button></li>
             <li><button class="nav-item" type="button" data-view="stock"><span class="nav-left"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg><span>Warehouse Stock</span></span><span class="nav-count" id="navCountStock">9</span></button></li>
-            <li><button class="nav-item" type="button" data-view="supplier-payments"><span class="nav-left"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/></svg><span>Supplier Payments</span></span></button></li>
-            <li><button class="nav-item" type="button" data-view="sales"><span class="nav-left"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg><span>Material Sales</span></span><span class="nav-count" id="navCountSales">3</span></button></li>
+            <li><button class="nav-item" type="button" data-view="suppliers"><span class="nav-left"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg><span>Suppliers</span></span><span class="nav-count" id="navCountSuppliers">3</span></button></li>
+            <li><button class="nav-item" type="button" data-view="supplier-payments"><span class="nav-left"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="1"/><circle cx="12" cy="12" r="2.5"/><line x1="6" y1="12" x2="6.01" y2="12"/><line x1="18" y1="12" x2="18.01" y2="12"/></svg><span>Supplier Payments</span></span></button></li>
+            <li id="navSalesItem"><button class="nav-item" type="button" data-view="sales"><span class="nav-left"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg><span>Material Sales</span></span><span class="nav-count" id="navCountSales">3</span></button></li>
           </ul>
         </div>
 
@@ -1011,14 +1093,13 @@
         <div>
           <div class="nav-group-label">HR &amp; Payroll</div>
           <ul class="nav-list">
-            <li><button class="nav-item" type="button" data-view="hr"><span class="nav-left"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/><path d="M16 11h5m-2.5-2.5v5"/></svg><span>Employees &amp; Payroll</span></span><span class="nav-count" id="navCountEmp">4</span></button></li>
+            <li><button class="nav-item" type="button" data-view="hr"><span class="nav-left"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/><path d="M16 11h5m-2.5-2.5v5"/></svg><span>Employees &amp; Payroll</span></span><span class="nav-count" id="navCountEmp">5</span></button></li>
           </ul>
         </div>
 
         <div>
-          <div class="nav-group-label">Directory &amp; Admin</div>
+          <div class="nav-group-label">Admin &amp; Settings</div>
           <ul class="nav-list">
-            <li><button class="nav-item" type="button" data-view="parties"><span class="nav-left"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Suppliers &amp; Customers</span></span></button></li>
             <li id="navUsersItem"><button class="nav-item" type="button" data-view="users"><span class="nav-left"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><span>Users &amp; Roles</span></span><span class="nav-count" id="navCountUsers">4</span></button></li>
             <li><button class="nav-item" type="button" data-view="setup"><span class="nav-left"><svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06-2 3.46-.09-.03a1.65 1.65 0 0 0-2 .66l-.03.09h-4l-.03-.09a1.65 1.65 0 0 0-2-.66l-.09.03-2-3.46.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H4v-4h.11a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06 2-3.46.09.03a1.65 1.65 0 0 0 2-.66L9.35 3h4l.03.09a1.65 1.65 0 0 0 2 .66l.09-.03 2 3.46-.06.06a1.65 1.65 0 0 0-.33 1.82 1.65 1.65 0 0 0 1.51 1H20v4h-.11a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Settings &amp; Setup</span></span></button></li>
           </ul>
@@ -1076,32 +1157,35 @@
       <main class="workspace">
         <!-- 1. OVERVIEW -->
         <section class="view-panel active" id="view-overview"></section>
-        <!-- 2. PROJECTS LIST & DETAIL -->
+        <!-- 2. CLIENTS LIST & DETAIL -->
+        <section class="view-panel" id="view-clients"></section>
+        <section class="view-panel" id="view-client-detail"></section>
+        <!-- 3. PROJECTS LIST & DETAIL -->
         <section class="view-panel" id="view-projects"></section>
         <section class="view-panel" id="view-project-detail"></section>
-        <!-- 3. CLIENT PAYMENTS -->
+        <!-- 4. CLIENT PAYMENTS -->
         <section class="view-panel" id="view-client-payments"></section>
-        <!-- 4. PURCHASES -->
+        <!-- 5. PURCHASES -->
         <section class="view-panel" id="view-purchases"></section>
-        <!-- 5. WAREHOUSE STOCK -->
+        <!-- 6. WAREHOUSE STOCK -->
         <section class="view-panel" id="view-stock"></section>
-        <!-- 6. SUPPLIER PAYMENTS -->
+        <!-- 7. SUPPLIERS -->
+        <section class="view-panel" id="view-suppliers"></section>
+        <!-- 8. SUPPLIER PAYMENTS -->
         <section class="view-panel" id="view-supplier-payments"></section>
-        <!-- 7. MATERIAL SALES -->
+        <!-- 9. MATERIAL SALES (OPTIONAL MODULE) -->
         <section class="view-panel" id="view-sales"></section>
-        <!-- 8. PROJECT & LABOR EXPENSES -->
+        <!-- 10. PROJECT & LABOR EXPENSES -->
         <section class="view-panel" id="view-project-expenses"></section>
-        <!-- 9. OFFICE EXPENSES -->
+        <!-- 11. OFFICE EXPENSES -->
         <section class="view-panel" id="view-office-expenses"></section>
-        <!-- 10. HR & PAYROLL -->
+        <!-- 12. HR & PAYROLL -->
         <section class="view-panel" id="view-hr"></section>
-        <!-- 11. SUPPLIERS & CUSTOMERS -->
-        <section class="view-panel" id="view-parties"></section>
-        <!-- 12. USERS, ROLES & PERMISSIONS -->
+        <!-- 13. USERS, ROLES & PERMISSIONS -->
         <section class="view-panel" id="view-users"></section>
-        <!-- 13. SETTINGS & SETUP -->
+        <!-- 14. SETTINGS & SETUP -->
         <section class="view-panel" id="view-setup"></section>
-        <!-- 14. MY PROFILE (SELF-SERVICE) -->
+        <!-- 15. MY PROFILE (SELF-SERVICE) -->
         <section class="view-panel" id="view-profile"></section>
       </main>
     </div>

@@ -68,6 +68,23 @@ This file preserves settled decisions, lessons learned from the legacy codebase,
 - **Status:** Accepted
 - **Decision:** Every operational table in both ERP and CMS must provide full Create/Edit/Delete parity (where domain rules permit), safe native `<dialog closedby="any">` delete confirmations with `autofocus` on Cancel, relational/stock/HR-sync protection guards (blocking unsafe deletes with actionable reasons rather than corrupting ledgers), live RBAC button + handler enforcement, multi-faceted filtering, column sorting, and consistent pagination (`5 / 10 / 25` rows per page).
 
+### ADR-011: Normalized Project Client (`client_id`) & Bi-Directional Name/Phone Autocomplete + Hybrid Authorized In-Charge
+- **Date:** 2027-01-02
+- **Status:** Accepted
+- **Decision:**
+  1. **Project Clients (`projects.client_id → customers.id`):** Eliminate free-text duplicate client data. Every project links to the unified Clients & Customers directory via a searchable Name/Phone combobox with auto-filled phone, reverse phone lookup, inline auto-create for brand-new clients, and duplicate-phone blocking.
+  2. **Authorized In-Charge (`projects.authorized_employee_id → employees.id` nullable + snapshot fields):** Search SDDL HR `employees` (plus previously recorded external representatives) by Name or Phone and auto-fill the phone number. Never silently accept an unmatched typo as an external rep — require explicit opt-in (`+ Use as External Representative`) so accidental typos like `engr arigg` are caught while genuine outside representatives can still be recorded without polluting HR payroll.
+
+### ADR-012: First-Class `Clients` & `Suppliers` Navigation Split + Optional Material Sales Feature Toggle
+- **Date:** 2027-01-02
+- **Status:** Accepted (Preview Implemented — Awaiting Final Hard-Remove vs Toggle Confirmation)
+- **Decision:** Elevate `Clients` (with dedicated `Client Detail` 360° ledger view) directly under **Core** alongside `Projects` and `Client Payments`, and place `Suppliers` under **Procurement & Stock**. Gate `Material Sales` behind a Company Settings feature toggle (`enableMaterialSales`, defaulted **OFF** for pure Developer/Construction mode) so SDDL sees zero retail-sales clutter unless explicitly enabled later for surplus/trading sales.
+
+### ADR-013: Per-Line Material Expense Category Mapping on Site Purchases (Eliminating Header Category Mismatch)
+- **Date:** 2027-01-02
+- **Status:** Accepted
+- **Decision:** Move `expense_category_id` from the `purchases` invoice header down to `purchase_items`, with each `material` carrying a `default_expense_category_id` (e.g., `Cement (Shah 50kg)` → `Civil Work → Cement`, `Rod (BSRM 16mm)` → `Civil Work → Rod`). When purchasing for **Central Warehouse Stock** (`project_id IS NULL`), hide expense categories completely (inventory asset). When purchasing directly for a **Project**, each line item auto-selects its material's Work Head → Sub-Category so multi-material challans split accurately in the Project Expenditure Ledger.
+
 ---
 
 ## Session Handoff Log
